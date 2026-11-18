@@ -28,3 +28,4 @@ venv/
 
 # Photos ecrites pendant les tests (Unit04, ADR-003)
 test-photos/
+*.jpg
