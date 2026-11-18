@@ -6,12 +6,15 @@ X-User-Id is mandatory: it is set by the gateway after checking the X-API-Key.
 This service must NOT publish its port: otherwise clients could bypass the gateway
 and send any X-User-Id.
 """
+import json
 import math
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
+from xml.etree.ElementTree import Element, SubElement, indent, tostring
 
-from fastapi import (Depends, FastAPI, File, Header, HTTPException, Path, Request, Response,
+from fastapi import (Depends, FastAPI, File, Header, HTTPException, Path, Query, Request, Response,
                      UploadFile, status)
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy import select, text
@@ -116,6 +119,59 @@ def my_rentals(db: Session = Depends(get_db), x_user_id: int = Header()):
                          .order_by(Rental.id)).all()
     return [{"rental_id": r.id, "bike_id": r.bike_id, "started_at": r.started_at,
              "stopped_at": r.stopped_at, "price_eur": r.price_eur} for r in rentals]
+
+
+# ---------- export of MY rentals (declared before /rentals/{rental_id}) ----------
+EXPORT_FIELDS = ("bike_id", "started_at", "stopped_at", "total_minutes", "price_eur")
+
+
+@app.get("/rentals/export", tags=["rentals"])
+def export_rentals(fmt: Literal["json", "xml"] = Query(default="json", alias="format"),
+                   bike_id: str | None = None,
+                   state: Literal["running", "finished"] | None = Query(default=None, alias="status"),
+                   since: date | None = None, until: date | None = None,
+                   db: Session = Depends(get_db), x_user_id: int = Header()):
+    """Download the caller's rentals (JSON or XML), filtered by bike, status and period.
+    No import: prices are computed by the server and must not come from a file."""
+    query = select(Rental).where(Rental.user_id == x_user_id).order_by(Rental.id)
+    if bike_id:
+        query = query.where(Rental.bike_id == bike_id.strip().upper())
+    if state == "running":
+        query = query.where(Rental.stopped_at.is_(None))
+    elif state == "finished":
+        query = query.where(Rental.stopped_at.is_not(None))
+    if since:
+        query = query.where(Rental.started_at >= datetime.combine(since, time.min, tzinfo=timezone.utc))
+    if until:                                   # "until" is included: < the next day
+        query = query.where(Rental.started_at < datetime.combine(until + timedelta(days=1), time.min,
+                                                                 tzinfo=timezone.utc))
+    rentals = db.scalars(query).all()
+    filters = {k: str(v) for k, v in {"bike_id": bike_id, "status": state, "since": since,
+                                      "until": until}.items() if v}
+    stamp = datetime.now(timezone.utc)
+    name = f"rentals-user{x_user_id}-{stamp:%Y%m%d-%H%M%S}.{fmt}"
+    rows = [{"rental_id": r.id, **{f: getattr(r, f) for f in EXPORT_FIELDS}} for r in rentals]
+    for row in rows:
+        for f in ("started_at", "stopped_at"):
+            row[f] = row[f].isoformat() if row[f] else None
+    if fmt == "json":
+        body = json.dumps({"exported_at": stamp.isoformat(timespec="seconds"), "user_id": x_user_id,
+                           "filters": filters, "count": len(rows), "rentals": rows},
+                          ensure_ascii=False, indent=2)
+        media = "application/json"
+    else:
+        root = Element("rentals", exported_at=stamp.isoformat(timespec="seconds"),
+                       user_id=str(x_user_id), count=str(len(rows)), **filters)
+        for row in rows:
+            node = SubElement(root, "rental", id=str(row["rental_id"]))
+            for f in EXPORT_FIELDS:
+                if row[f] is not None:
+                    SubElement(node, f).text = str(row[f])
+        indent(root)
+        body = '<?xml version="1.0" encoding="UTF-8"?>\n' + tostring(root, encoding="unicode") + "\n"
+        media = "application/xml"
+    return Response(body.encode("utf-8"), media_type=f"{media}; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ---------- bikes and their photo (ADR-003) ----------

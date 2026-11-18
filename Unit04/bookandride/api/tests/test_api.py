@@ -1,3 +1,4 @@
+import json
 import os
 
 os.environ["DATABASE_URL"] = "sqlite:///./test.db"   # must be set BEFORE importing the app
@@ -70,3 +71,40 @@ def test_book_photo_as_external_url():
         assert r.status_code == 201 and r.json()["photo_url"] == "https://example.com/dune.jpg"
         assert client.post("/books", json={"title": "X", "author": "Y",
                                            "photo_url": "file:///etc/passwd"}).status_code == 422
+
+
+def test_export_and_import_with_filters():
+    with TestClient(app) as client:
+        for title, author, stock in [("Export One", "Ann Writer", 3), ("Export Two", "Bob Author", 0)]:
+            client.post("/books", json={"title": title, "author": author, "stock": stock})
+        r = client.get("/books/export", params={"format": "json", "search": "export", "min_stock": 1})
+        assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+        doc = r.json()
+        assert [b["title"] for b in doc["books"]] == ["Export One"] and doc["filters"]["min_stock"] == 1
+        xml = client.get("/books/export", params={"format": "xml", "author": "bob"})
+        assert xml.headers["content-type"].startswith("application/xml") and b"<title>Export Two</title>" in xml.content
+
+        # import: merge updates "Export One" (same title + author), creates "New Book",
+        # skips the book outside the restriction and reports the invalid one
+        data = {"books": [{"title": "Export One", "author": "Ann Writer", "stock": 9},
+                          {"title": "New Book", "author": "Ann Writer", "stock": 1},
+                          {"title": "Other", "author": "Zed", "stock": 1},
+                          {"title": "", "author": "Ann Writer"}]}
+        r = client.post("/books/import", params={"search": "ann"},
+                        files={"file": ("books.json", json.dumps(data), "application/json")})
+        report = r.json()
+        assert r.status_code == 200, report
+        assert (report["updated"], report["created"], report["skipped"], len(report["errors"])) == (1, 1, 1, 1)
+        assert client.get("/books", params={"search": "export one"}).json()[0]["stock"] == 9
+
+        xml_file = b"<books><book><title>Xml Book</title><author>Ann Writer</author><stock>2</stock></book></books>"
+        r = client.post("/books/import", files={"file": ("b.xml", xml_file, "application/xml")})
+        assert r.json()["created"] == 1
+        assert client.post("/books/import", files={"file": ("b.json", b"{oops", "application/json")}).status_code == 400
+        # replace needs an explicit confirmation, then only touches the books inside the filter
+        assert client.post("/books/import", params={"mode": "replace"},
+                           files={"file": ("b.xml", xml_file, "application/xml")}).status_code == 400
+        r = client.post("/books/import", params={"mode": "replace", "confirm": "true", "search": "xml book"},
+                        files={"file": ("b.xml", xml_file, "application/xml")})
+        assert (r.json()["deleted"], r.json()["created"]) == (1, 1)
+        assert client.get("/books", params={"search": "bob author"}).json()          # untouched

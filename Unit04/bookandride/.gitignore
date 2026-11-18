@@ -15,3 +15,6 @@ test-photos/
 /*.jpeg
 /*.png
 /*.webp
+
+# database backups (scripts/backup.sh): personal data, never committed
+backups/

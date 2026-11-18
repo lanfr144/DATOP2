@@ -6,9 +6,12 @@ exactly like curl. It never talks to the services or the databases directly, so 
 rules still apply (API keys, rate limiting, routing).
 Run in Docker: docker compose up -d --build  ->  http://localhost:${FRONTEND_PORT} (8501)
 """
+import json
 import math
 import os
 import re
+import uuid
+from collections import OrderedDict
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -23,16 +26,40 @@ USERS = {"Utilisateur 1": os.getenv("API_KEY_USER1", ""), "Utilisateur 2": os.ge
 PHOTO_TYPES = ["jpg", "jpeg", "png", "webp"]
 MIME = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
 BIKE_ID = re.compile(r"^BIKE-\d{2,}$")
-FRIENDLY = {
-    401: "Clé API manquante ou invalide : choisis un compte dans la barre latérale.",
-    413: f"Photo trop lourde (maximum {MAX_PHOTO_MB} Mo).",
-    415: "Format refusé : seulement de vraies images JPEG, PNG ou WebP.",
-    429: "Trop de requêtes en même temps : attends une seconde et réessaie.",
-    500: "Erreur interne du service.",
-    502: "Service indisponible (le conteneur est-il arrêté ?).",
-    503: "Base de données indisponible.",
-    504: "Le service ne répond pas.",
+# What every status code means for a user of Book&Ride: (name, explanation, what to do)
+STATUS_HELP = {
+    400: ("Bad Request", "La requête est mal formée ou incomplète.",
+          "Vérifie le fichier ou les valeurs envoyées (voir la réponse ci-dessous)."),
+    401: ("Unauthorized", "Le gateway a refusé la requête : clé API absente ou inconnue.",
+          "Choisis « Utilisateur 1 / 2 » dans la barre latérale, ou vérifie API_KEY_USER1/2 dans le .env."),
+    403: ("Forbidden", "Action interdite (par exemple écrire dans /photos/, qui est en lecture seule).",
+          "Utilise la route prévue par l'API."),
+    404: ("Not Found", "La ressource ou la route demandée n'existe pas.",
+          "Voir « Qui a répondu » : route inconnue du gateway, route inconnue du service, ou élément supprimé."),
+    405: ("Method Not Allowed", "Cette URL existe, mais pas avec cette méthode HTTP.",
+          "Vérifie la méthode (GET, POST, PUT, DELETE)."),
+    409: ("Conflict", "L'action contredit l'état actuel (vélo déjà loué, location déjà terminée…).",
+          "Actualise la page et réessaie."),
+    413: ("Payload Too Large", "Le fichier envoyé dépasse la taille autorisée.",
+          f"Envoie une photo ou un fichier de moins de {MAX_PHOTO_MB} Mo."),
+    415: ("Unsupported Media Type", "Le fichier n'est pas une vraie image JPEG, PNG ou WebP.",
+          "Choisis une autre image : le contenu est vérifié, pas seulement l'extension."),
+    422: ("Unprocessable Content", "Les données ne respectent pas le format attendu par l'API.",
+          "Corrige les champs listés dans la réponse."),
+    429: ("Too Many Requests", "Le gateway limite le débit (10 requêtes/s, rafale de 20).",
+          "Attends une seconde et réessaie (en-tête Retry-After)."),
+    500: ("Internal Server Error", "Le service a planté pendant la requête (erreur non gérée).",
+          "Regarde les logs : docker compose logs api rentals"),
+    502: ("Bad Gateway", "Le gateway n'arrive pas à joindre le service (conteneur arrêté ?).",
+          "docker compose ps, puis docker compose up -d"),
+    503: ("Service Unavailable", "Le service fonctionne mais sa base de données ne répond pas.",
+          "docker compose ps : db et rentals-db doivent être (healthy)."),
+    504: ("Gateway Timeout", "Le service n'a pas répondu à temps.", "Réessaie ; sinon regarde les logs."),
 }
+GATEWAY_ERRORS = {"Unknown route", "Missing or invalid API key", "Too many requests, retry later",
+                  "Upstream service unavailable", "Upstream service timeout"}
+HTTP = requests.Session()
+HTTP.trust_env = False     # never send calls to the gateway through a school / company proxy
 
 st.set_page_config(page_title="Book&Ride", page_icon="🚲", layout="wide")
 st.markdown("""
@@ -43,30 +70,112 @@ st.markdown("""
 </style>""", unsafe_allow_html=True)
 
 
+# ---------------------------------------------------------------- errors
+@st.cache_resource
+def error_store() -> OrderedDict:
+    """Errors kept in the server's memory, so that a link (?error=<id>) can show all their details."""
+    return OrderedDict()
+
+
+def mask(headers: dict) -> dict:
+    return {k: ("••••" + v[-3:] if k.lower() == "x-api-key" and v else v) for k, v in headers.items()}
+
+
+def who_answered(code: int | None, body_json, detail) -> str:
+    if code is None:
+        return "Personne : la connexion au gateway a échoué (aucune réponse HTTP)."
+    if body_json is None:
+        return ("Pas l'API Book&Ride : la réponse n'est pas du JSON. Un proxy ou un autre programme "
+                "a répondu à la place du gateway (mauvaise URL, proxy d'école/entreprise, port déjà pris ?).")
+    if isinstance(detail, str) and (detail in GATEWAY_ERRORS or detail.startswith("Photo too large")):
+        return "Le gateway NGINX lui-même (la requête n'a pas atteint les services)."
+    if detail == "Not Found":
+        return "Un service FastAPI : il ne connaît pas cette route (service pas à jour ? docker compose up -d --build)."
+    return "Le service FastAPI (books ou rentals), à travers le gateway."
+
+
+def record_error(method, url, req_headers, req_info, response=None, exc=None) -> str:
+    """Store the full details of a failed request; return the markdown message with a link to them."""
+    code = response.status_code if response is not None else None
+    body_json, detail, text = None, None, ""
+    if response is not None:
+        text = response.text[:10000]
+        try:
+            body_json = response.json()
+            detail = body_json.get("detail") if isinstance(body_json, dict) else None
+        except ValueError:
+            pass
+    name, explain, todo = STATUS_HELP.get(code, (response.reason if response is not None else "Connexion impossible",
+                                                 f"Impossible de joindre {GATEWAY}." if code is None else "",
+                                                 "Vérifie que les conteneurs tournent : docker compose ps"))
+    if isinstance(detail, list):              # FastAPI validation errors -> readable summary
+        summary = " ; ".join(f"{'.'.join(str(x) for x in e.get('loc', [])[1:])} : {e.get('msg')}" for e in detail)
+    else:
+        summary = detail if isinstance(detail, str) else explain
+    eid = uuid.uuid4().hex[:10]
+    store = error_store()
+    store[eid] = {
+        "when": datetime.now(TZ).strftime("%d/%m/%Y %H:%M:%S"), "method": method, "url": url,
+        "code": code, "name": name, "explain": explain, "todo": todo, "summary": summary,
+        "who": who_answered(code, body_json, detail), "detail": detail,
+        "request_headers": mask(req_headers), "request": req_info,
+        "response_headers": dict(response.headers) if response is not None else {},
+        "body": json.dumps(body_json, ensure_ascii=False, indent=2) if body_json is not None else text,
+        "elapsed_ms": round(response.elapsed.total_seconds() * 1000) if response is not None else None,
+        "exception": repr(exc) if exc else None,
+    }
+    while len(store) > 200:
+        store.popitem(last=False)
+    title = f"Erreur {code} · {name}" if code else "Gateway injoignable"
+    return f"**{title}** — {summary}  \n[🔎 Voir le détail de l'erreur](?error={eid})"
+
+
+def show_error_page(eid: str):
+    e = error_store().get(eid)
+    st.markdown("[← Retour à Book&Ride](/)")
+    if e is None:
+        st.warning("Cette erreur n'est plus en mémoire (l'interface a redémarré). Refais l'action pour la revoir.")
+        return
+    st.title(f"🔎 Erreur {e['code'] or ''} · {e['name']}")
+    st.error(e["summary"] or e["explain"])
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Code HTTP", e["code"] or "—")
+    c2.metric("Durée", f"{e['elapsed_ms']} ms" if e["elapsed_ms"] is not None else "—")
+    c3.metric("Quand", e["when"])
+    st.subheader("Ce que ça veut dire")
+    st.write(e["explain"])
+    st.markdown(f"**Qui a répondu :** {e['who']}")
+    st.markdown(f"**Que faire :** {e['todo']}")
+    st.subheader("Requête envoyée")
+    st.code(f"{e['method']} {e['url']}", language="http")
+    st.json({"headers": e["request_headers"], **e["request"]})
+    st.subheader("Réponse reçue")
+    if e["exception"]:
+        st.code(e["exception"])
+    st.markdown("**En-têtes**")
+    st.json(e["response_headers"])
+    st.markdown("**Corps**")
+    st.code(e["body"] or "(vide)", language="json" if e["body"].lstrip().startswith(("{", "[")) else "html")
+    with st.expander("Tous les codes HTTP de Book&Ride"):
+        st.table([{"Code": c, "Nom": n, "Signification": x, "Que faire": t}
+                  for c, (n, x, t) in STATUS_HELP.items()])
+
+
 # ---------------------------------------------------------------- API helpers
-def call(method: str, path: str, key: str | None = None, **kwargs):
-    """One request through the gateway. Returns (data, None) or (None, friendly error message)."""
+def call(method: str, path: str, key: str | None = None, raw: bool = False, **kwargs):
+    """One request through the gateway. Returns (data, None) or (None, error message with a detail link).
+    raw=True returns the response itself (file downloads)."""
     headers = {"X-API-Key": key} if key else {}
+    url = GATEWAY + path
+    req_info = {"params": kwargs.get("params"), "json": kwargs.get("json"),
+                "files": {k: f"{v[0]} ({len(v[1])} octets, {v[2]})" for k, v in kwargs.get("files", {}).items()}}
     try:
-        r = requests.request(method, GATEWAY + path, headers=headers, timeout=10, **kwargs)
-    except requests.RequestException:
-        return None, f"Impossible de joindre le gateway ({GATEWAY}). Les conteneurs sont-ils démarrés ?"
+        r = HTTP.request(method, url, headers=headers, timeout=15, **kwargs)
+    except requests.RequestException as exc:
+        return None, record_error(method, url, headers, req_info, exc=exc)
     if r.ok:
-        return (r.json() if r.content else None), None
-    try:
-        body = r.json()
-        detail = body.get("detail") if isinstance(body, dict) else None
-    except ValueError:
-        detail = None
-    if r.status_code == 422 and isinstance(detail, list):        # FastAPI validation errors
-        detail = " ; ".join(f"{e['loc'][-1]} : {e['msg']}" for e in detail)
-    return None, f"{FRIENDLY.get(r.status_code) or detail or r.reason} (HTTP {r.status_code})"
-
-
-def upload(path: str, file, key: str | None):
-    """Send a photo as multipart/form-data, field "photo" (same as curl -F)."""
-    ext = file.name.rsplit(".", 1)[-1].lower()
-    return call("PUT", path, key=key, files={"photo": (file.name, file.getvalue(), MIME.get(ext, file.type))})
+        return (r if raw else (r.json() if r.content else None)), None
+    return None, record_error(method, url, headers, req_info, response=r)
 
 
 @st.cache_data(ttl=5, show_spinner=False)
@@ -83,7 +192,7 @@ def is_up(path: str) -> bool:
 @st.cache_data(show_spinner=False, max_entries=300)
 def photo_bytes(url: str) -> bytes:
     # every upload gets a NEW file name (ADR-003), so a photo can be cached forever
-    r = requests.get(GATEWAY + url, timeout=10)
+    r = HTTP.get(GATEWAY + url, timeout=10)
     r.raise_for_status()               # an exception is not cached: a failed load is retried
     return r.content
 
@@ -107,7 +216,10 @@ def flash(kind: str, msg: str):
 
 def done(ok_msg: str, err: str | None):
     """Show the result on the next run, refresh the cached data and reload the page."""
-    flash("error", err) if err else flash("success", ok_msg)
+    if err:
+        flash("error", err)
+    elif ok_msg:
+        flash("success", ok_msg)
     list_books.clear()
     st.rerun()
 
@@ -130,10 +242,34 @@ def rows_of(items: list, n: int):
         yield items[i:i + n]
 
 
+def prepare_download(slot: str, path: str, params: dict, key: str | None = None):
+    """Ask the API for an export file and keep it for the download button."""
+    params = {k: v for k, v in params.items() if v not in (None, "", 0) or k == "format"}
+    response, err = call("GET", path, key=key, raw=True, params=params)
+    if err:
+        st.error(err)
+        return
+    match = re.search(r'filename="([^"]+)"', response.headers.get("content-disposition", ""))
+    st.session_state[slot] = (response.content, match.group(1) if match else f"export.{params['format']}",
+                              response.headers.get("content-type", "application/octet-stream"))
+
+
+def download_button(slot: str):
+    if slot in st.session_state:
+        data, name, mime = st.session_state[slot]
+        st.download_button(f"💾 Télécharger {name} ({len(data) / 1024:.1f} Ko)", data=data, file_name=name,
+                           mime=mime, use_container_width=True)
+
+
 def start_rental(bike_id: str, key: str):
     data, err = call("POST", "/rentals/start", key=key, json={"bike_id": bike_id})
     done(f"🚲 {bike_id} est à toi ! Location n°{data['rental_id']} démarrée." if data else "", err)
 
+
+# ---------------------------------------------------------------- error detail page (?error=<id>)
+if st.query_params.get("error"):
+    show_error_page(st.query_params["error"])
+    st.stop()
 
 # ---------------------------------------------------------------- sidebar: account + status
 with st.sidebar:
@@ -199,6 +335,51 @@ with tab_books:
                         else:
                             flash("warning", "Livre ajouté. Pour la couverture, choisis un compte (clé API).")
                     done(f"« {title.strip()} » a été ajouté.", err)
+
+    with st.expander("📦 Exporter / importer les livres (JSON ou XML)"):
+        exp, imp = st.columns(2, gap="large")
+        with exp:
+            st.markdown("**Exporter** — seulement les livres qui correspondent aux restrictions")
+            fmt = st.radio("Format", ["json", "xml"], horizontal=True, key="exp-fmt", format_func=str.upper)
+            exp_search = st.text_input("Titre ou auteur contient", value=search.strip(), key="exp-search")
+            exp_author = st.text_input("Auteur contient", key="exp-author")
+            exp_min = st.number_input("Stock minimum", min_value=0, value=0, step=1, key="exp-min")
+            if st.button("Préparer l'export", key="exp-go", use_container_width=True):
+                prepare_download("books-export", "/books/export",
+                                 {"format": fmt, "search": exp_search.strip(), "author": exp_author.strip(),
+                                  "min_stock": int(exp_min)})
+            download_button("books-export")
+        with imp:
+            st.markdown("**Importer** — un fichier exporté ici, ou écrit à la main")
+            source = st.file_uploader("Fichier JSON ou XML", type=["json", "xml"], key="imp-file")
+            mode = st.radio("Mode", ["merge", "replace"], horizontal=True, key="imp-mode",
+                            format_func={"merge": "Fusionner", "replace": "Remplacer"}.get,
+                            help="Fusionner : un livre de même titre + auteur est mis à jour, sinon créé. "
+                                 "Remplacer : les livres qui correspondent aux restrictions sont d'abord supprimés.")
+            imp_search = st.text_input("N'importer que les livres dont le titre ou l'auteur contient",
+                                       key="imp-search")
+            imp_min = st.number_input("… et dont le stock est au moins", min_value=0, value=0, step=1,
+                                      key="imp-min")
+            sure = mode == "replace" and st.checkbox(
+                "Je confirme : les livres concernés seront supprimés avant l'import", key="imp-sure")
+            if key is None:
+                st.caption("🔑 L'import demande une clé API (choisis un compte).")
+            if st.button("Importer", key="imp-go", type="primary", use_container_width=True,
+                         disabled=source is None or key is None or (mode == "replace" and not sure)):
+                kind = "application/xml" if source.name.lower().endswith(".xml") else "application/json"
+                report, err = call("POST", "/books/import", key=key,
+                                   params={"mode": mode, "confirm": str(bool(sure)).lower(),
+                                           "search": imp_search.strip() or None, "min_stock": int(imp_min) or None},
+                                   files={"file": (source.name, source.getvalue(), kind)})
+                if report:
+                    flash("success", f"Import terminé : {report['created']} créé(s), {report['updated']} mis à jour, "
+                                     f"{report['deleted']} supprimé(s), {report['skipped']} hors restrictions "
+                                     f"(sur {report['received']} reçus).")
+                    for e in report["errors"][:10]:
+                        flash("warning", f"Livre n°{e['index'] + 1} du fichier ignoré : {e['error']}")
+                    for w in report["warnings"][:10]:
+                        flash("info", f"Livre n°{w['index'] + 1} : {w['warning']}")
+                done("", err)
 
     st.caption(f"{len(books)} livre(s)" + (f" pour « {search.strip()} »" if search.strip() else ""))
     if not books and not err:
@@ -301,6 +482,24 @@ with tab_rentals:
         m1.metric("En cours", len(running))
         m2.metric("Terminées", len(finished))
         m3.metric("Total dépensé", f"{sum(r['price_eur'] or 0 for r in finished):.2f} €")
+
+        with st.expander("📦 Exporter mes locations (JSON ou XML)"):
+            c1, c2, c3 = st.columns(3)
+            r_fmt = c1.radio("Format", ["json", "xml"], horizontal=True, key="r-fmt", format_func=str.upper)
+            r_bike = c2.text_input("Vélo", placeholder="BIKE-01 (tous si vide)", key="r-bike")
+            r_state = c3.selectbox("Statut", [None, "running", "finished"], key="r-state",
+                                   format_func={None: "Toutes", "running": "En cours", "finished": "Terminées"}.get)
+            d1, d2 = st.columns(2)
+            r_since = d1.date_input("Depuis le", value=None, key="r-since", format="DD/MM/YYYY")
+            r_until = d2.date_input("Jusqu'au (inclus)", value=None, key="r-until", format="DD/MM/YYYY")
+            st.caption("Pas d'import des locations : les prix sont calculés par le serveur, "
+                       "ils ne doivent pas venir d'un fichier.")
+            if st.button("Préparer l'export", key="r-go"):
+                prepare_download("rentals-export", "/rentals/export",
+                                 {"format": r_fmt, "bike_id": r_bike.strip().upper(), "status": r_state,
+                                  "since": r_since.isoformat() if r_since else None,
+                                  "until": r_until.isoformat() if r_until else None}, key=key)
+            download_button("rentals-export")
 
         st.subheader("En cours")
         if not running:

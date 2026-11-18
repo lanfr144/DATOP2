@@ -75,6 +75,46 @@ chaque utilisateur se connecterait avec sa propre clé ou un jeton.
 
 Sans Docker : `cd frontend && pip install -r requirements.txt && GATEWAY_URL=http://localhost:8000 streamlit run app.py`
 
+## Erreurs dans l'interface
+Chaque erreur affiche un résumé en français et un lien **🔎 Voir le détail de l'erreur** (`?error=<id>`) :
+code HTTP et sa signification, **qui a répondu** (le gateway, un service, ou un proxy / autre programme si la
+réponse n'est pas du JSON), que faire, la requête envoyée (clé API masquée), les en-têtes et le corps de la
+réponse, la durée. La page contient aussi le tableau de tous les codes utilisés par Book&Ride.
+L'interface appelle le gateway **sans proxy** (`trust_env=False`, `NO_PROXY`) : sur un réseau d'école ou
+d'entreprise, un proxy pouvait répondre « 404 Not Found » à la place du gateway.
+
+## Export / import (JSON ou XML)
+| Méthode | URL | Rôle |
+|---|---|---|
+| GET | `/books/export?format=json\|xml&search=&author=&min_stock=` | télécharge les livres qui correspondent aux restrictions (public) |
+| POST | `/books/import?mode=merge\|replace&confirm=&search=&author=&min_stock=` (multipart `file`, **clé API**) | importe ; seuls les livres du fichier qui respectent les restrictions sont pris |
+| GET | `/rentals/export?format=json\|xml&bike_id=&status=running\|finished&since=&until=` (clé API) | télécharge **mes** locations |
+
+- `merge` : un livre de même titre + auteur est mis à jour, sinon créé. `replace` (+ `confirm=true`) : les
+  livres qui correspondent aux restrictions sont d'abord supprimés. Rapport : `created`, `updated`,
+  `deleted`, `skipped` (hors restrictions), `errors` (livre invalide, avec son numéro), `warnings`.
+- XML lu avec `defusedxml` (protégé contre XXE et « billion laughs ») ; 5 Mo et 5000 livres maximum.
+- Les photos sont exportées comme **point d'accès** (`photo_url`) ; les fichiers restent sur le serveur de fichiers.
+- Pas d'import des locations : les prix sont calculés par le serveur et ne doivent pas venir d'un fichier.
+
+```bash
+curl -s -o books.json "http://localhost:8000/books/export?format=json&search=dune"
+curl -s -X POST "http://localhost:8000/books/import?mode=merge" -H "X-API-Key: $API_KEY_USER1" -F "file=@books.json"
+```
+
+## Persistance des données et sauvegardes
+Les bases et les photos sont dans des **volumes Docker nommés** (`bookandride_dbdata`, `bookandride_rentalsdata`,
+`bookandride_photos`, noms fixes). Ils survivent à `docker compose down`, `up --build` et au redémarrage du PC.
+Ils sont **effacés** par : `docker compose down -v`, `docker volume rm/prune`, `docker system prune --volumes`,
+« Clean / Purge data » ou « Reset to factory defaults » de Docker Desktop.
+Vérifier : `docker volume ls | grep bookandride` (même nom avant et après un déploiement = mêmes données).
+
+```bash
+bash scripts/backup.sh                      # -> backups/<date>/books.sql, rentals.sql, photos.tgz
+bash scripts/restore.sh                     # restaure la sauvegarde la plus récente (demande confirmation)
+```
+Le dossier `backups/` est hors de Docker (il survit à tout) et ignoré par git (données personnelles).
+
 ## Photos des livres et des vélos (ADR-003)
 L'**image** est stockée sur un **serveur de fichiers** (volume Docker `photos`, servi en lecture seule par le
 gateway sur `/photos/`) ; la **base** ne garde que son **point d'accès** (`photo_url`). Justification : `docs/adr/ADR-003-photos.md`.

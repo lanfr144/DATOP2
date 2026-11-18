@@ -59,3 +59,15 @@ def test_bike_photo():
         assert client.get("/rentals/bikes/BIKE-05").json()["photo_url"] is None
         assert client.put("/rentals/bikes/CAR-1/photo",
                           files={"photo": ("b.jpg", JPEG, "image/jpeg")}).status_code == 422
+
+
+def test_export_my_rentals():
+    with TestClient(app) as client:
+        rid = client.post("/rentals/start", json={"bike_id": "BIKE-09"}, headers=USER).json()["rental_id"]
+        client.post("/rentals/start", json={"bike_id": "BIKE-10"}, headers={"X-User-Id": "2"})
+        doc = client.get("/rentals/export", params={"bike_id": "bike-09"}, headers=USER).json()
+        assert [r["rental_id"] for r in doc["rentals"]] == [rid] and doc["user_id"] == 1   # only MY rentals
+        running = client.get("/rentals/export", params={"status": "running"}, headers=USER).json()
+        assert all(r["stopped_at"] is None for r in running["rentals"])
+        xml = client.get("/rentals/export", params={"format": "xml"}, headers=USER)
+        assert xml.headers["content-type"].startswith("application/xml") and b"<bike_id>BIKE-09</bike_id>" in xml.content

@@ -1,25 +1,96 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import or_, select
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Book
 from ..photos import delete_photo, save_photo
+from .. import transfer
 from ..schemas import BookIn, BookOut, BookUpdate
 
 router = APIRouter(prefix="/books", tags=["books"])
 
 
-@router.get("", response_model=list[BookOut])
-def list_books(search: str | None = None, author: str | None = None,
-               db: Session = Depends(get_db)):
+def book_query(search: str | None, author: str | None, min_stock: int | None = None):
+    """The search restrictions, shared by the list, the export and the import."""
     query = select(Book).order_by(Book.id)
     if search:                         # title OR author, case-insensitive
         pattern = f"%{search}%"
         query = query.where(or_(Book.title.ilike(pattern), Book.author.ilike(pattern)))
     if author:                         # stretch goal: GET /books?author=Orwell
         query = query.where(Book.author.ilike(f"%{author}%"))
-    return db.scalars(query).all()
+    if min_stock is not None:
+        query = query.where(Book.stock >= min_stock)
+    return query
+
+
+@router.get("", response_model=list[BookOut])
+def list_books(search: str | None = None, author: str | None = None,
+               min_stock: int | None = Query(default=None, ge=0), db: Session = Depends(get_db)):
+    return db.scalars(book_query(search, author, min_stock)).all()
+
+
+# ---------- export / import (declared BEFORE "/{book_id}": "export" is not a book id) ----------
+@router.get("/export")
+def export_books(fmt: Literal["json", "xml"] = Query(default="json", alias="format"),
+                 search: str | None = None, author: str | None = None,
+                 min_stock: int | None = Query(default=None, ge=0), db: Session = Depends(get_db)):
+    """Download the books matching the filters, as a JSON or XML file."""
+    books = db.scalars(book_query(search, author, min_stock)).all()
+    filters = {k: v for k, v in {"search": search, "author": author, "min_stock": min_stock}.items()
+               if v not in (None, "")}
+    body, media, name = transfer.render(books, fmt, filters)
+    return Response(body, media_type=f"{media}; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.post("/import")
+def import_books(file: UploadFile = File(...), mode: Literal["merge", "replace"] = "merge",
+                 confirm: bool = False, search: str | None = None, author: str | None = None,
+                 min_stock: int | None = Query(default=None, ge=0), db: Session = Depends(get_db)):
+    """Import a JSON/XML file. Only the books matching the filters are imported."""
+    items = transfer.parse(file.file.read(transfer.MAX_IMPORT_BYTES + 1), file.filename, file.content_type)
+    if mode == "replace" and not confirm:
+        raise HTTPException(400, "mode=replace deletes the books matching the filters first: add confirm=true")
+    report = {"mode": mode, "received": len(items), "created": 0, "updated": 0, "skipped": 0,
+              "deleted": 0, "errors": [], "warnings": []}
+    rows = []
+    for index, item in enumerate(items):
+        data, error, warning = transfer.validate(item)
+        if error:
+            report["errors"].append({"index": index, "error": error})
+        elif not transfer.matches(data, search, author, min_stock):
+            report["skipped"] += 1             # outside the restrictions
+        else:
+            rows.append(data)
+            if warning:
+                report["warnings"].append({"index": index, "warning": warning})
+    old_photos = []
+    if mode == "replace":                      # only the books inside the restrictions
+        for book in db.scalars(book_query(search, author, min_stock)).all():
+            old_photos.append(book.photo_url)
+            db.delete(book)
+            report["deleted"] += 1
+        db.flush()
+    for data in rows:                          # merge on title + author (case-insensitive)
+        book = db.scalar(select(Book).where(func.lower(Book.title) == data["title"].lower(),
+                                            func.lower(Book.author) == data["author"].lower()))
+        if book:
+            book.stock = data["stock"]
+            if data.get("photo_url"):
+                book.photo_url = data["photo_url"]
+            report["updated"] += 1
+        else:
+            db.add(Book(**data))
+            report["created"] += 1
+    db.commit()
+    kept = {d.get("photo_url") for d in rows}
+    for url in old_photos:                     # files of deleted books, unless re-imported
+        if url not in kept:
+            delete_photo(url)
+    return report
 
 
 @router.get("/{book_id}", response_model=BookOut)

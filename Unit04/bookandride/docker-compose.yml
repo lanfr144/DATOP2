@@ -41,6 +41,8 @@ services:
       MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
       API_KEY_USER1: ${API_KEY_USER1}      # lab only: the interface can act as user 1 / user 2
       API_KEY_USER2: ${API_KEY_USER2}
+      NO_PROXY: gateway,localhost,127.0.0.1   # never send internal calls to a proxy (school / company)
+      no_proxy: gateway,localhost,127.0.0.1
     ports:
       - "${FRONTEND_PORT:-8501}:${FRONTEND_PORT:-8501}"   # http://localhost:8501
     depends_on:
@@ -134,7 +136,14 @@ services:
       timeout: 3s
       retries: 5
 
+# Named volumes: the data SURVIVES "docker compose down", restarts and rebuilds.
+# It is only lost with "docker compose down -v", "docker volume rm/prune" or a Docker Desktop reset.
+# Fixed names (= the current ones): changing the folder or COMPOSE_PROJECT_NAME no longer
+# creates new, empty volumes. Backups: bash scripts/backup.sh / restore.sh
 volumes:
   dbdata:
+    name: bookandride_dbdata
   rentalsdata:
+    name: bookandride_rentalsdata
   photos:          # the file server's storage: photos of books and bikes (ADR-003)
+    name: bookandride_photos

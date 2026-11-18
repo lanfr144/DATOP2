@@ -18,6 +18,12 @@ class BookUpdate(BaseModel):          # every field optional: send only what cha
     photo_url: str | None = Field(default=None, max_length=500, pattern=EXTERNAL_URL)
 
 
+class BookImport(BaseModel):          # one book of an imported file (photo_url checked separately)
+    title: str = Field(min_length=1, max_length=200)
+    author: str = Field(min_length=1, max_length=120)
+    stock: int = Field(default=0, ge=0)
+
+
 class BookOut(BookIn):
     model_config = ConfigDict(from_attributes=True)   # read from SQLAlchemy objects
     id: int
