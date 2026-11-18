@@ -19,6 +19,8 @@ import requests
 import streamlit as st
 
 GATEWAY = os.getenv("GATEWAY_URL", "http://localhost:8000").rstrip("/")
+# the address of the gateway as seen by the BROWSER (photo previews in the database view)
+PUBLIC_GATEWAY = os.getenv("PUBLIC_GATEWAY_URL", "http://localhost:8000").rstrip("/")
 TZ = ZoneInfo(os.getenv("TZ_DISPLAY", "Europe/Luxembourg"))
 MAX_PHOTO_MB = int(os.getenv("MAX_PHOTO_MB", "5"))
 # lab only: the interface can act as user 1 / user 2 with the keys of .env
@@ -302,7 +304,8 @@ st.title("Book&Ride")
 for kind, msg in st.session_state.pop("flash", []):
     getattr(st, kind)(msg)
 
-tab_books, tab_bikes, tab_rentals = st.tabs(["📚 Livres", "🚲 Vélos", "🧾 Mes locations"])
+tab_books, tab_bikes, tab_rentals, tab_db = st.tabs(
+    ["📚 Livres", "🚲 Vélos", "🧾 Mes locations", "🗄️ Base de données"])
 
 # ---------------------------------------------------------------- books
 with tab_books:
@@ -531,3 +534,76 @@ with tab_rentals:
             st.dataframe(table, hide_index=True, use_container_width=True)
         else:
             st.caption("Pas encore de location terminée.")
+
+# ---------------------------------------------------------------- database viewer (read-only)
+DATABASES = {
+    "books": ("📚 Base des livres", "conteneur db",
+              "Table books : un livre par ligne. photo_url = point d'accès de la photo (ADR-003)."),
+    "rentals": ("🚲 Base des locations", "conteneur rentals-db",
+                "rentals.bike_id désigne bikes.id : lien logique, sans clé étrangère. Les livres sont dans "
+                "l'autre base : pas de jointure possible entre livres et locations (database per service)."),
+}
+
+
+def preview(url):
+    if not url:
+        return None
+    return url if url.startswith(("http://", "https://")) else PUBLIC_GATEWAY + url
+
+
+with tab_db:
+    if key is None:
+        st.info("🔑 Choisis un compte dans la barre latérale pour visualiser les bases de données.")
+    else:
+        st.caption("Vue d'administration en **lecture seule**. Chaque service possède SA base : l'interface ne s'y "
+                   "connecte jamais directement, elle demande à chaque service de décrire sa propre base, "
+                   "à travers le gateway.")
+        which = st.radio("Base", list(DATABASES), horizontal=True, key="db-which",
+                         format_func=lambda k: f"{DATABASES[k][0]} ({DATABASES[k][1]})")
+        overview, err = call("GET", f"/{which}/database", key=key, params={"limit": 1})
+        if err:
+            st.error(err)
+        else:
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Moteur", overview["dialect"])
+            m2.metric("Base", overview["database"] or "—")
+            m3.metric("Tables", len(overview["tables"]))
+            m4.metric("Taille sur disque", overview["size"] or "—")
+            st.caption(DATABASES[which][2])
+            size = st.selectbox("Lignes par page", [25, 50, 100, 200], index=1, key="db-size")
+            tables = overview["tables"]
+            if not tables:
+                st.info("Cette base ne contient encore aucune table.")
+            for t, tab in zip(tables, st.tabs([f"{t['name']} · {t['count']} ligne(s)" for t in tables]) if tables else []):
+                with tab:
+                    st.markdown("**Structure**")
+                    st.dataframe([{"Colonne": c["name"], "Type": c["type"],
+                                   "Clé primaire": "🔑" if c["primary_key"] else "",
+                                   "Peut être vide": "oui" if c["nullable"] else "non"} for c in t["columns"]],
+                                 hide_index=True, use_container_width=True)
+                    pages = max(1, math.ceil(t["count"] / size))
+                    c1, c2 = st.columns([1, 3])
+                    page = c1.selectbox("Page", range(1, pages + 1), key=f"db-page-{which}-{t['name']}")
+                    text = c2.text_input("Filtrer cette page", placeholder="texte contenu dans une colonne…",
+                                         key=f"db-filter-{which}-{t['name']}")
+                    data, err = call("GET", f"/{which}/database", key=key,
+                                     params={"table": t["name"], "limit": size, "offset": (page - 1) * size})
+                    if err:
+                        st.error(err)
+                        continue
+                    rows = data["tables"][0]["rows"]
+                    if text.strip():
+                        rows = [r for r in rows if text.strip().lower() in json.dumps(r, ensure_ascii=False).lower()]
+                    config = {}
+                    if any(c["name"] == "photo_url" for c in t["columns"]):
+                        for r in rows:
+                            r["aperçu"] = preview(r.get("photo_url"))
+                        config["aperçu"] = st.column_config.ImageColumn("Aperçu", width="small")
+                    first = (page - 1) * size + 1 if t["count"] else 0
+                    st.markdown(f"**Contenu** — lignes {first} à {min(page * size, t['count'])} sur {t['count']}"
+                                + (f" · {len(rows)} après filtre" if text.strip() else ""))
+                    if rows:
+                        st.dataframe(rows, hide_index=True, use_container_width=True, column_config=config)
+                    else:
+                        st.caption("Aucune ligne.")
+

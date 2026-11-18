@@ -108,3 +108,14 @@ def test_export_and_import_with_filters():
                         files={"file": ("b.xml", xml_file, "application/xml")})
         assert (r.json()["deleted"], r.json()["created"]) == (1, 1)
         assert client.get("/books", params={"search": "bob author"}).json()          # untouched
+
+
+def test_database_view():
+    with TestClient(app) as client:
+        client.post("/books", json={"title": "Db Book", "author": "Viewer"})
+        info = client.get("/books/database", params={"limit": 1}).json()
+        books = next(t for t in info["tables"] if t["name"] == "books")
+        assert books["count"] >= 1 and len(books["rows"]) == 1
+        assert {"id", "title", "photo_url"} <= {c["name"] for c in books["columns"]}
+        assert next(c for c in books["columns"] if c["name"] == "id")["primary_key"] is True
+        assert client.get("/books/database", params={"table": "nope"}).status_code == 404

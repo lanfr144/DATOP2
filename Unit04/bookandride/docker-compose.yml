@@ -37,6 +37,7 @@ services:
     build: ./frontend
     environment:
       GATEWAY_URL: http://gateway:${GATEWAY_LISTEN_PORT}   # inside Docker: the gateway by its name
+      PUBLIC_GATEWAY_URL: http://localhost:${GATEWAY_PORT}  # for the browser (photo previews)
       FRONTEND_PORT: ${FRONTEND_PORT:-8501}
       MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
       API_KEY_USER1: ${API_KEY_USER1}      # lab only: the interface can act as user 1 / user 2

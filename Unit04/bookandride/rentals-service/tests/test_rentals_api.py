@@ -71,3 +71,11 @@ def test_export_my_rentals():
         assert all(r["stopped_at"] is None for r in running["rentals"])
         xml = client.get("/rentals/export", params={"format": "xml"}, headers=USER)
         assert xml.headers["content-type"].startswith("application/xml") and b"<bike_id>BIKE-09</bike_id>" in xml.content
+
+
+def test_database_view():
+    with TestClient(app) as client:
+        info = client.get("/rentals/database").json()
+        assert {"rentals", "bikes"} <= {t["name"] for t in info["tables"]}
+        one = client.get("/rentals/database", params={"table": "bikes"}).json()["tables"]
+        assert [t["name"] for t in one] == ["bikes"]

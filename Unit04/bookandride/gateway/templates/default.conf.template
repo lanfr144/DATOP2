@@ -83,6 +83,17 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 
+    # the database view shows the raw tables: API key required (/rentals/... already needs one)
+    location = /books/database {
+        if ($api_user = "") {
+            return 401 '{"detail":"Missing or invalid API key"}';
+        }
+        proxy_pass http://books_service;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
     # importing books changes many rows at once: API key required (the export stays public)
     location = /books/import {
         if ($api_user = "") {

@@ -20,6 +20,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from . import dbview
 from .db import Base, engine, get_db
 from .models import Bike, Rental
 from .photos import delete_photo, save_photo
@@ -119,6 +120,14 @@ def my_rentals(db: Session = Depends(get_db), x_user_id: int = Header()):
                          .order_by(Rental.id)).all()
     return [{"rental_id": r.id, "bike_id": r.bike_id, "started_at": r.started_at,
              "stopped_at": r.stopped_at, "price_eur": r.price_eur} for r in rentals]
+
+
+# ---------- read-only view of the rentals database (declared before /rentals/{rental_id}) ----------
+@app.get("/rentals/database", tags=["database"])
+def view_database(table: str | None = None, limit: int = Query(default=50, ge=1, le=500),
+                  offset: int = Query(default=0, ge=0)):
+    """Tables, columns, row count and rows of THIS service's database (all users: admin view)."""
+    return dbview.describe(engine, "rentals", table, limit, offset)
 
 
 # ---------- export of MY rentals (declared before /rentals/{rental_id}) ----------

@@ -63,6 +63,7 @@ le gateway (user_id 2) ; flood = 23 × 200 / 17 × 429 ; `docker compose stop re
 | 📚 Livres | rechercher, ajouter (avec couverture ou lien), modifier, changer / retirer la couverture, supprimer |
 | 🚲 Vélos | voir les vélos (photo, disponible / loué), ajouter un vélo avec sa photo, louer |
 | 🧾 Mes locations | locations en cours (durée et prix estimé), terminer une location, historique et total dépensé |
+| 🗄️ Base de données | les 2 bases en lecture seule : tables, colonnes (type, clé primaire), nombre de lignes, contenu paginé et filtrable, aperçu des photos |
 
 Barre latérale : choix du compte (utilisateur 1 / 2 = clés du `.env`, autre clé, ou visiteur sans clé)
 et état des services (gateway, livres, locations).
@@ -74,6 +75,17 @@ Les clés `API_KEY_USER1/2` sont passées au conteneur pour le confort du lab ; 
 chaque utilisateur se connecterait avec sa propre clé ou un jeton.
 
 Sans Docker : `cd frontend && pip install -r requirements.txt && GATEWAY_URL=http://localhost:8000 streamlit run app.py`
+
+## Visualiser les bases de données
+Menu **🗄️ Base de données** de l'interface, ou directement (clé API obligatoire, lecture seule) :
+```bash
+curl -s "http://localhost:8000/books/database?limit=20" -H "X-API-Key: $API_KEY_USER1"
+curl -s "http://localhost:8000/rentals/database?table=bikes&limit=20&offset=0" -H "X-API-Key: $API_KEY_USER1"
+```
+Chaque service décrit **sa propre base** (database per service) : l'interface ne se connecte jamais aux
+bases. Réponse : moteur, nom de la base, taille, et pour chaque table ses colonnes, son nombre de lignes et
+une page de lignes (`limit` 1–500, `offset`). Les noms de tables viennent de la base elle-même (pas d'injection SQL).
+La vue des locations montre les locations de **tous** les utilisateurs : en production, elle serait réservée à un administrateur.
 
 ## Erreurs dans l'interface
 Chaque erreur affiche un résumé en français et un lien **🔎 Voir le détail de l'erreur** (`?error=<id>`) :

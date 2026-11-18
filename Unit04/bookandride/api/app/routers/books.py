@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..db import get_db
+from ..db import engine, get_db
 from ..models import Book
 from ..photos import delete_photo, save_photo
-from .. import transfer
+from .. import dbview, transfer
 from ..schemas import BookIn, BookOut, BookUpdate
 
 router = APIRouter(prefix="/books", tags=["books"])
@@ -91,6 +91,14 @@ def import_books(file: UploadFile = File(...), mode: Literal["merge", "replace"]
         if url not in kept:
             delete_photo(url)
     return report
+
+
+# ---------- read-only view of the books database (declared before "/{book_id}") ----------
+@router.get("/database")
+def view_database(table: str | None = None, limit: int = Query(default=50, ge=1, le=500),
+                  offset: int = Query(default=0, ge=0)):
+    """Tables, columns, row count and rows of THIS service's database (API key at the gateway)."""
+    return dbview.describe(engine, "books", table, limit, offset)
 
 
 @router.get("/{book_id}", response_model=BookOut)
