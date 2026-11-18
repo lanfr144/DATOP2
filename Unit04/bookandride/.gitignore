@@ -9,3 +9,9 @@ __pycache__/
 venv/
 .venv/
 test-photos/
+
+# test images downloaded/uploaded by hand (curl) at the project root
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp

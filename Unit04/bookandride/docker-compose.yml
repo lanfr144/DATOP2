@@ -1,6 +1,7 @@
 # Book&Ride - Unit 04: API gateway + 2 services, each with its own database.
 # Every port, password and API key comes from .env  (cp .env.example .env)
 #
+#   browser --:${FRONTEND_PORT}--> frontend (Streamlit) --+
 #   client --:${GATEWAY_PORT}--> gateway (NGINX) --/books-----> api     --> db
 #                                                 --/rentals---> rentals --> rentals-db
 services:
@@ -31,6 +32,21 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  frontend:                    # Streamlit web interface: a CLIENT of the gateway, like curl
+    build: ./frontend
+    environment:
+      GATEWAY_URL: http://gateway:${GATEWAY_LISTEN_PORT}   # inside Docker: the gateway by its name
+      FRONTEND_PORT: ${FRONTEND_PORT:-8501}
+      MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
+      API_KEY_USER1: ${API_KEY_USER1}      # lab only: the interface can act as user 1 / user 2
+      API_KEY_USER2: ${API_KEY_USER2}
+    ports:
+      - "${FRONTEND_PORT:-8501}:${FRONTEND_PORT:-8501}"   # http://localhost:8501
+    depends_on:
+      gateway:
+        condition: service_healthy
+    # healthcheck: HEALTHCHECK in frontend/Dockerfile (GET /_stcore/health)
 
   api:                         # the former monolith - now only books
     build: ./api

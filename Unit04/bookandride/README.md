@@ -17,6 +17,7 @@ bookandride/
 ├── prometheus/prometheus.yml.template
 ├── api/                        ← service books (ex-monolithe) : app/, tests/
 ├── rentals-service/            ← microservice rentals : app/, tests/ (+ /metrics)
+├── frontend/                   ← interface web Streamlit (client du gateway)
 ├── docs/adr/ADR-001-architecture.md, ADR-002-api-gateway.md, ADR-003-photos.md
 └── scripts/checkpoint1.sh … checkpoint4.sh
 ```
@@ -54,6 +55,26 @@ curl -s http://localhost:8000/unknown                                        # 4
 Résultats obtenus lors du test (2026-10-28) : 401 sans clé ; un faux `X-User-Id: 1` est écrasé par
 le gateway (user_id 2) ; flood = 23 × 200 / 17 × 429 ; `docker compose stop rentals` → books 200, rentals 502.
 
+## Interface web (Streamlit)
+**http://localhost:8501** (`FRONTEND_PORT`) — démarrée avec les autres conteneurs (`docker compose up -d --build --wait`).
+
+| Onglet | Ce qu'on peut faire |
+|---|---|
+| 📚 Livres | rechercher, ajouter (avec couverture ou lien), modifier, changer / retirer la couverture, supprimer |
+| 🚲 Vélos | voir les vélos (photo, disponible / loué), ajouter un vélo avec sa photo, louer |
+| 🧾 Mes locations | locations en cours (durée et prix estimé), terminer une location, historique et total dépensé |
+
+Barre latérale : choix du compte (utilisateur 1 / 2 = clés du `.env`, autre clé, ou visiteur sans clé)
+et état des services (gateway, livres, locations).
+
+L'interface est un **client du gateway** (`GATEWAY_URL=http://gateway:80`), comme `curl` : elle ne parle
+jamais directement aux services ni aux bases, donc les clés API, le rate limiting et le routage s'appliquent.
+Toutes ses requêtes viennent de la même IP (le conteneur `frontend`) : elles partagent la limite de 10 req/s.
+Les clés `API_KEY_USER1/2` sont passées au conteneur pour le confort du lab ; en production,
+chaque utilisateur se connecterait avec sa propre clé ou un jeton.
+
+Sans Docker : `cd frontend && pip install -r requirements.txt && GATEWAY_URL=http://localhost:8000 streamlit run app.py`
+
 ## Photos des livres et des vélos (ADR-003)
 L'**image** est stockée sur un **serveur de fichiers** (volume Docker `photos`, servi en lecture seule par le
 gateway sur `/photos/`) ; la **base** ne garde que son **point d'accès** (`photo_url`). Justification : `docs/adr/ADR-003-photos.md`.
@@ -83,6 +104,7 @@ curl -s -o cover.jpg http://localhost:8000/photos/books/book-1-....jpg      # UR
 | `DB_*`, `RENTALS_DB_*` | | identifiants et ports des 2 PostgreSQL |
 | `PROMETHEUS_PORT` | 9090 | Prometheus (127.0.0.1 seulement) |
 | `MAX_PHOTO_MB` | 5 | taille max d'une photo (gateway + services) |
+| `FRONTEND_PORT` | 8501 | interface web Streamlit |
 
 ## Réponses – Check your understanding
 1. **Responsabilités prises par le gateway :** authentification (clé API → user id), rate limiting,

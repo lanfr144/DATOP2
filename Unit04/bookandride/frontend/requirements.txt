@@ -1,0 +1,3 @@
+streamlit==1.40.1         # web interface
+requests>=2.31            # calls to the gateway
+tzdata                    # time zones (Europe/Luxembourg) in the slim image
