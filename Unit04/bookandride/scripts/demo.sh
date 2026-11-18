@@ -47,7 +47,7 @@ echo "### 10. unknown route, rejected by the gateway (404)"
 curl -s -w "$W" "$BASE/unknown"
 
 echo "### 11. upload a photo for the book (200, file on the file server, URL in the database)"
-BOOK_ID=$(curl -s "$BASE/books?search=dune" | sed -nE 's/^\[\{"id":([0-9]+).*/\1/p')
+BOOK_ID=$(curl -s "$BASE/books?search=dune" | sed -nE 's/^\[\{[^}]*"id":([0-9]+).*/\1/p')   # id of the first book found
 PNG_FILE=$(mktemp --suffix=.png)
 printf '\x89PNG\r\n\x1a\n' > "$PNG_FILE"; head -c 64 /dev/zero >> "$PNG_FILE"   # tiny test "image"
 PHOTO=$(curl -s -X PUT "$BASE/books/$BOOK_ID/photo" -H "$KEY1" -F "photo=@$PNG_FILE;type=image/png")
