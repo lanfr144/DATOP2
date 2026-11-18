@@ -1,6 +1,9 @@
 import os
 
 os.environ["DATABASE_URL"] = "sqlite:///./test.db"   # set BEFORE importing the app
+os.environ["PHOTOS_DIR"] = "./test-photos"
+
+from pathlib import Path  # noqa: E402
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -35,3 +38,24 @@ def test_metrics_exposed():
     with TestClient(app) as client:
         body = client.get("/metrics").text
         assert "rentals_started_total" in body and "http_requests_total" in body
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32          # starts like a real JPEG file
+
+
+def test_bike_photo():
+    with TestClient(app) as client:
+        assert client.get("/rentals/bikes/BIKE-05").status_code == 404
+        r = client.put("/rentals/bikes/BIKE-05/photo", files={"photo": ("b.jpg", JPEG, "image/jpeg")})
+        assert r.status_code == 200
+        bike = r.json()
+        assert bike["bike_id"] == "BIKE-05" and bike["rented"] is False
+        assert bike["photo_url"].startswith("/photos/bikes/bike-05-")
+        assert (Path("test-photos") / bike["photo_url"].removeprefix("/photos/")).exists()
+        client.post("/rentals/start", json={"bike_id": "BIKE-05"}, headers=USER)
+        assert client.get("/rentals/bikes/BIKE-05").json()["rented"] is True
+        assert any(b["bike_id"] == "BIKE-05" for b in client.get("/rentals/bikes").json())
+        assert client.delete("/rentals/bikes/BIKE-05/photo").status_code == 204
+        assert client.get("/rentals/bikes/BIKE-05").json()["photo_url"] is None
+        assert client.put("/rentals/bikes/CAR-1/photo",
+                          files={"photo": ("b.jpg", JPEG, "image/jpeg")}).status_code == 422

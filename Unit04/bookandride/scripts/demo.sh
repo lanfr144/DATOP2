@@ -45,3 +45,23 @@ sleep 2                                            # let the rate limit reset
 
 echo "### 10. unknown route, rejected by the gateway (404)"
 curl -s -w "$W" "$BASE/unknown"
+
+echo "### 11. upload a photo for the book (200, file on the file server, URL in the database)"
+BOOK_ID=$(curl -s "$BASE/books?search=dune" | sed -nE 's/^\[\{"id":([0-9]+).*/\1/p')
+PNG_FILE=$(mktemp --suffix=.png)
+printf '\x89PNG\r\n\x1a\n' > "$PNG_FILE"; head -c 64 /dev/zero >> "$PNG_FILE"   # tiny test "image"
+PHOTO=$(curl -s -X PUT "$BASE/books/$BOOK_ID/photo" -H "$KEY1" -F "photo=@$PNG_FILE;type=image/png")
+echo "$PHOTO"
+PHOTO_URL=$(echo "$PHOTO" | sed -nE 's/.*"photo_url":"([^"]+)".*/\1/p')
+
+echo "### 12. the gateway serves the photo itself (200, image/png)"
+curl -s -o /dev/null -w "content_type=%{content_type}\nhttp_code=%{http_code}\n" "$BASE$PHOTO_URL"
+
+echo "### 13. upload without API key (401) and a non-image file (415)"
+curl -s -w "$W" -X PUT "$BASE/books/$BOOK_ID/photo" -F "photo=@$PNG_FILE;type=image/png"
+echo "hello" > "$PNG_FILE.txt"
+curl -s -w "$W" -X PUT "$BASE/books/$BOOK_ID/photo" -H "$KEY1" -F "photo=@$PNG_FILE.txt;type=text/plain"
+
+echo "### 14. photo of a bike (200)"
+curl -s -w "$W" -X PUT "$BASE/rentals/bikes/BIKE-01/photo" -H "$KEY1" -F "photo=@$PNG_FILE;type=image/png"
+rm -f "$PNG_FILE" "$PNG_FILE.txt"

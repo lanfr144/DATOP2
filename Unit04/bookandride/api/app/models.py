@@ -11,3 +11,5 @@ class Book(Base):
     title: Mapped[str] = mapped_column(String(200))
     author: Mapped[str] = mapped_column(String(120))
     stock: Mapped[int] = mapped_column(default=0)
+    # ADR-003: only the ACCESS POINT of the photo is stored, never the image itself
+    photo_url: Mapped[str | None] = mapped_column(String(500))

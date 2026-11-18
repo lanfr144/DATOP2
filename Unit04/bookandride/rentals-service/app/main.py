@@ -11,13 +11,15 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
+from fastapi import (Depends, FastAPI, File, Header, HTTPException, Path, Request, Response,
+                     UploadFile, status)
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from .db import Base, engine, get_db
-from .models import Rental
+from .models import Bike, Rental
+from .photos import delete_photo, save_photo
 from .pricing import calculate_price
 from .schemas import RentalStart, RentalStop
 
@@ -114,6 +116,54 @@ def my_rentals(db: Session = Depends(get_db), x_user_id: int = Header()):
                          .order_by(Rental.id)).all()
     return [{"rental_id": r.id, "bike_id": r.bike_id, "started_at": r.started_at,
              "stopped_at": r.stopped_at, "price_eur": r.price_eur} for r in rentals]
+
+
+# ---------- bikes and their photo (ADR-003) ----------
+# Declared BEFORE /rentals/{rental_id}: otherwise "bikes" would be read as a rental id.
+BIKE_ID = Path(pattern=r"^BIKE-\d{2,}$")
+
+
+def _bike_dict(bike_id: str, photo_url: str | None, db: Session) -> dict:
+    rented = db.scalar(select(Rental).where(Rental.bike_id == bike_id,
+                                            Rental.stopped_at.is_(None))) is not None
+    return {"bike_id": bike_id, "photo_url": photo_url, "rented": rented}
+
+
+@app.get("/rentals/bikes", tags=["bikes"])
+def list_bikes(db: Session = Depends(get_db)):
+    return [_bike_dict(b.id, b.photo_url, db) for b in db.scalars(select(Bike).order_by(Bike.id))]
+
+
+@app.get("/rentals/bikes/{bike_id}", tags=["bikes"])
+def get_bike(bike_id: str = BIKE_ID, db: Session = Depends(get_db)):
+    bike = db.get(Bike, bike_id)
+    if bike is None:
+        raise HTTPException(status_code=404, detail="Bike not found")
+    return _bike_dict(bike.id, bike.photo_url, db)
+
+
+@app.put("/rentals/bikes/{bike_id}/photo", tags=["bikes"])
+def upload_bike_photo(bike_id: str = BIKE_ID, photo: UploadFile = File(...),
+                      db: Session = Depends(get_db)):
+    """Upload (or replace) the photo of a bike: multipart/form-data, field \"photo\"."""
+    bike = db.get(Bike, bike_id) or Bike(id=bike_id)    # first photo registers the bike
+    old_photo = bike.photo_url
+    bike.photo_url = save_photo(photo, "bikes", bike_id.lower())    # 415 / 413 if invalid
+    db.add(bike)
+    db.commit()
+    delete_photo(old_photo)
+    return _bike_dict(bike.id, bike.photo_url, db)
+
+
+@app.delete("/rentals/bikes/{bike_id}/photo", status_code=status.HTTP_204_NO_CONTENT, tags=["bikes"])
+def delete_bike_photo(bike_id: str = BIKE_ID, db: Session = Depends(get_db)):
+    bike = db.get(Bike, bike_id)
+    if bike is None:
+        raise HTTPException(status_code=404, detail="Bike not found")
+    old_photo, bike.photo_url = bike.photo_url, None
+    db.commit()
+    delete_photo(old_photo)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # Target of the Location header. Declared last so that "/rentals/health" is matched first.

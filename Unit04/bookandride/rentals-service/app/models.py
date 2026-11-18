@@ -15,3 +15,10 @@ class Rental(Base):
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     total_minutes: Mapped[int | None]
     price_eur: Mapped[float | None]
+
+
+class Bike(Base):
+    """A bike and its photo (ADR-003): the database stores only the photo's access point."""
+    __tablename__ = "bikes"
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)     # e.g. BIKE-01
+    photo_url: Mapped[str | None] = mapped_column(String(500))

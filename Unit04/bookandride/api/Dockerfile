@@ -4,7 +4,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 # Stretch goal : ne pas executer l'application en root dans le conteneur
-RUN useradd -m app && chown -R app /app
+RUN useradd -m app && chown -R app /app \
+ && mkdir -p /data/photos && chown app /data/photos
+# /data/photos = photo volume (ADR-003): owned by "app" so the service can write the uploads
 USER app
 # Port interne lu dans API_PORT (fourni par .env via docker compose), 8080 par defaut
 ENV API_PORT=8080

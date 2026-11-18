@@ -15,8 +15,10 @@ services:
       RATE_BURST: ${RATE_BURST}
       API_KEY_USER1: ${API_KEY_USER1}
       API_KEY_USER2: ${API_KEY_USER2}
+      MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
     volumes:
       - ./gateway/templates:/etc/nginx/templates:ro
+      - photos:/usr/share/nginx/photos:ro    # file server for the photos (ADR-003), read-only
     ports:
       - "${GATEWAY_PORT}:${GATEWAY_LISTEN_PORT}"   # the ONLY port published to the outside world
     depends_on:
@@ -36,6 +38,10 @@ services:
       API_PORT: ${API_PORT}
       APP_VERSION: ${APP_VERSION}
       DATABASE_URL: postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}
+      PHOTOS_DIR: /data/photos               # where uploaded photos are written (ADR-003)
+      MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
+    volumes:
+      - photos:/data/photos
     # no "ports:" anymore: the API is only reachable through the gateway
     depends_on:
       db:
@@ -63,6 +69,10 @@ services:
       API_PORT: ${RENTALS_PORT}            # port uvicorn listens on (see rentals-service/Dockerfile)
       APP_VERSION: ${RENTALS_VERSION}
       DATABASE_URL: postgresql+psycopg://${RENTALS_DB_USER}:${RENTALS_DB_PASSWORD}@${RENTALS_DB_HOST}:${RENTALS_DB_PORT}/${RENTALS_DB_NAME}
+      PHOTOS_DIR: /data/photos
+      MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
+    volumes:
+      - photos:/data/photos
     # no "ports:": clients must go through the gateway (it sets X-User-Id)
     depends_on:
       rentals-db:
@@ -111,3 +121,4 @@ services:
 volumes:
   dbdata:
   rentalsdata:
+  photos:          # the file server's storage: photos of books and bikes (ADR-003)

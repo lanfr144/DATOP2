@@ -17,7 +17,7 @@ bookandride/
 ├── prometheus/prometheus.yml.template
 ├── api/                        ← service books (ex-monolithe) : app/, tests/
 ├── rentals-service/            ← microservice rentals : app/, tests/ (+ /metrics)
-├── docs/adr/ADR-001-architecture.md, ADR-002-api-gateway.md
+├── docs/adr/ADR-001-architecture.md, ADR-002-api-gateway.md, ADR-003-photos.md
 └── scripts/checkpoint1.sh … checkpoint4.sh
 ```
 
@@ -54,6 +54,24 @@ curl -s http://localhost:8000/unknown                                        # 4
 Résultats obtenus lors du test (2026-10-28) : 401 sans clé ; un faux `X-User-Id: 1` est écrasé par
 le gateway (user_id 2) ; flood = 23 × 200 / 17 × 429 ; `docker compose stop rentals` → books 200, rentals 502.
 
+## Photos des livres et des vélos (ADR-003)
+L'**image** est stockée sur un **serveur de fichiers** (volume Docker `photos`, servi en lecture seule par le
+gateway sur `/photos/`) ; la **base** ne garde que son **point d'accès** (`photo_url`). Justification : `docs/adr/ADR-003-photos.md`.
+
+| Méthode | URL | Résultat |
+|---|---|---|
+| PUT | `/books/{id}/photo` (multipart, champ `photo`, **clé API**) | 200 + `photo_url` ; 415 si ce n'est pas un JPEG/PNG/WebP ; 413 si > 5 Mo |
+| DELETE | `/books/{id}/photo` (clé API) | 204 |
+| POST / PUT | `/books` avec `"photo_url": "https://…"` | lien externe accepté (422 si ce n'est pas http/https) |
+| PUT / DELETE | `/rentals/bikes/{BIKE-xx}/photo` (clé API) | 200 + `photo_url` / 204 |
+| GET | `/rentals/bikes`, `/rentals/bikes/{BIKE-xx}` (clé API) | vélos, photo et `rented` |
+| GET | `/photos/books/…`, `/photos/bikes/…` | l'image, servie directement par NGINX (cache 7 jours) |
+
+```bash
+curl -s -X PUT http://localhost:8000/books/1/photo -H "X-API-Key: $API_KEY_USER1" -F "photo=@dune.jpg;type=image/jpeg"
+curl -s -o cover.jpg http://localhost:8000/photos/books/book-1-....jpg      # URL renvoyée ci-dessus
+```
+
 ## Variables (.env)
 | Variable | Défaut | Rôle |
 |---|---|---|
@@ -64,6 +82,7 @@ le gateway (user_id 2) ; flood = 23 × 200 / 17 × 429 ; `docker compose stop re
 | `API_PORT`, `RENTALS_PORT` | 8080 | ports internes des services |
 | `DB_*`, `RENTALS_DB_*` | | identifiants et ports des 2 PostgreSQL |
 | `PROMETHEUS_PORT` | 9090 | Prometheus (127.0.0.1 seulement) |
+| `MAX_PHOTO_MB` | 5 | taille max d'une photo (gateway + services) |
 
 ## Réponses – Check your understanding
 1. **Responsabilités prises par le gateway :** authentification (clé API → user id), rate limiting,
