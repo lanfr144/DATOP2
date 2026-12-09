@@ -1,0 +1,81 @@
+# =============================================================================
+# DATOP2 / EXERCISES - regles de fin de ligne
+# Le depot est utilise sous Linux / WSL / Docker : fins de ligne LF uniquement,
+# jamais de retour chariot (CRLF), meme si le fichier est edite sous Windows.
+# Les fichiers binaires ne sont jamais modifies.
+# =============================================================================
+
+# Par defaut : Git detecte le texte et normalise en LF dans le depot ET dans le dossier de travail
+*               text=auto eol=lf
+
+# ---- Texte : toujours LF -----------------------------------------------------
+*.py            text eol=lf
+*.pyi           text eol=lf
+*.txt           text eol=lf
+*.md            text eol=lf
+*.rst           text eol=lf
+*.json          text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.toml          text eol=lf
+*.ini           text eol=lf
+*.cfg           text eol=lf
+*.conf          text eol=lf
+*.reference     text eol=lf
+*.template      text eol=lf
+*.mako          text eol=lf
+*.sql           text eol=lf
+*.proto         text eol=lf
+*.html          text eol=lf
+*.htm           text eol=lf
+*.css           text eol=lf
+*.js            text eol=lf
+*.svg           text eol=lf
+*.csv           text eol=lf
+*.xml           text eol=lf
+*.env           text eol=lf
+.env            text eol=lf
+.env.*          text eol=lf
+*.example       text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+.dockerignore   text eol=lf
+Dockerfile      text eol=lf
+Dockerfile.*    text eol=lf
+Makefile        text eol=lf
+requirements*.txt text eol=lf
+docker-compose*.yml text eol=lf
+
+# ---- Scripts : LF obligatoire (un CRLF casse le shebang sous Linux) -----------
+*.sh            text eol=lf
+*.bash          text eol=lf
+*.zsh           text eol=lf
+todo.sh         text eol=lf
+
+# ---- Binaires : jamais convertis ---------------------------------------------
+*.pdf           binary
+*.docx          binary
+*.doc           binary
+*.dotx          binary
+*.pptx          binary
+*.potx          binary
+*.xlsx          binary
+*.xls           binary
+*.wbk           binary
+*.zip           binary
+*.tgz           binary
+*.gz            binary
+*.tar           binary
+*.7z            binary
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.gif           binary
+*.ico           binary
+*.webp          binary
+*.sqlite3       binary
+*.db            binary
+*.pyc           binary
+*.woff          binary
+*.woff2         binary
+*.ttf           binary

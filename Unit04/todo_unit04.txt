@@ -1,0 +1,102 @@
+DATOP2 · Unit 4 — API Gateway (NGINX, clés d'API, rate limiting, microservice rentals) + toolkit HTTP
+Fermer ✕
+DATOP2 — Unit 04 : API Gateway + Unit 04bis : Toolkit HTTP (status codes & méthodes)
+En une phrase : suite du projet « Book&Ride » en une séance de 2 h : on place un API Gateway NGINX devant le monolithe de l'Unit 03 (entrée unique :8000, clés X-API-Key, rate limiting 10 req/s burst 20), on extrait rentals en microservice avec sa propre base, on ajoute /health et /metrics, puis on mesure gains (isolation des pannes, déploiement indépendant) et coûts (plus de composants) ; l'Unit 04bis est une mini-leçon (≈ 45 min) sur les codes de statut et méthodes HTTP, avec fiche A4 à distribuer.
+
+> Numérotation : cette note remplace la partie « 03b » de l'ancienne DATOP2-03. Désormais Unit 03 = monolithe, Unit 04 = gateway, Unit 04bis = toolkit HTTP. Les fichiers « - sol » sont les corrigés enseignant (« SOLUTION — TEACHER VERSION · do not distribute ») : pour vérifier, pas pour les élèves.
+
+Objectifs d'apprentissage
+Lab : placer NGINX comme point d'entrée unique ; y déplacer clés d'API, rate limiting et routage ; extraire rentals dans un microservice avec sa propre base ; observer ce qu'on gagne et ce qu'on paie.
+Slides : définir un API gateway et ses fonctions, suivre le trajet d'une requête, distinguer reverse proxy / load balancer / gateway, comprendre la terminaison TLS, dire qui (gateway ou service) a produit une erreur.
+Unit 04bis : classer un code d'après son premier chiffre, choisir le code précis d'une API, connaître les méthodes (sûre, idempotente), déboguer une erreur en 3 secondes.
+Notions clés
+Slides « Unit 04 - API Gateway.pptx » (31 diapos, par thème)
+Rappel HTTP/HTTPS (3-8, ≈ 10 min), d'après l'exposé de Stefan Pilla et Modesto Goncalves (DC3IF), que les notes suggèrent de faire présenter par eux : requête/réponse en texte (ligne de départ, en-têtes, corps), familles 1xx-5xx, HTTP (80) vs HTTPS (443, TLS, certificat), poignées de main TCP puis TLS, clés publique/privée/de session, capture Wireshark (on voit encore IP, port, domaine SNI, plus le contenu).
+Terminaison TLS (9) : HTTPS s'arrête à la passerelle (certificat et clé privée seulement là), HTTP ou mTLS derrière ; la passerelle doit lire les requêtes pour router, vérifier les clés, limiter. Lab : HTTP simple sur localhost:8000.
+Problème et concept (10-12) : sans passerelle, clients liés à chaque service, auth/limites/logs/CORS recodés N fois, tout exposé. Préoccupations transverses = besoins communs sans lien avec le métier. Gateway = point d'entrée unique qui sécurise, contrôle, route (réception d'hôtel).
+Fonctions (13-14) : authentification (API key, JWT, OAuth), routage/répartition, rate limiting, sécurité (TLS, filtrage IP), logs, transformation. « In lab » : auth, routage, rate limiting, logs. Vocabulaire : JWT, OAuth 2.0, mTLS, CORS, upstream/downstream.
+Trajet d'une requête (15) : Receive → Rate limit (429) → Authenticate (401) → Route → Forward (ajoute X-User-Id) → Log & respond ; si un contrôle échoue, le service ne voit rien. Proxy/LB/gateway (16), en-têtes (17) : Host, X-Real-IP, X-Forwarded-For, X-User-Id qui écrase celui du client.
+Routage et load balancing (18-19) : par chemin (lab), hôte, version, poids (canary) ; round robin, least_conn, IP hash ; max_fails=3 fail_timeout=10s (vérifications passives en NGINX open source).
+Sécurité (20) : clé vérifiée une fois, traduite en X-User-Id ; règle d'or : services joignables uniquement via la passerelle (publier son seul port).
+Rate limiting (21-22) : protéger, équité, offres ; seau percé : rate=10r/s (1 requête/100 ms), burst=20, nodelay ; 40 requêtes d'affilée → ≈ 25 × 200 et 15 × 429 (1 + 20 d'un coup, puis quelques-unes libérées).
+Codes (23) : 401, 429, 502, 504 viennent de la passerelle ; 404 des deux ; 503 du service (/health, base HS) ; 403 non utilisé. Exemples et panorama (24-26) : checkout e-commerce, BFF, anatomie de nginx.conf, NGINX/Kong/Traefik/Tyk/KrakenD/AWS/Azure/Google.
+Compromis (27) : entrée unique, sécurité centralisée, liberté derrière la porte ; mais SPOF, latence, config critique à versionner, risque de « god gateway ». Quiz 3 min (28), plan (29-30), à retenir (31) : « traffic cop, security guard, translator ».
+Concepts du lab
+Auth à la passerelle : map $http_x_api_key $api_user ; X-User-Id posé par NGINX ; le code de l'API ne change pas.
+Strangler fig : migrer une fonction derrière la passerelle sans changement visible pour les clients. Database per service : rentals-db dédiée, donc pas de jointure ; migrer les anciennes données = projet à part.
+Isolation des pannes : rentals arrêté → /books 200, /rentals 502.
+Unit 04bis — « Unit 04bis - Toolkit - HTTP Status Codes Methods.pptx » (18 diapos)
+Familles : 1xx attendre ; 2xx réussi ; 3xx ailleurs ; 4xx le client corrige ; 5xx le serveur a échoué.
+2xx : 200, 201 (+ Location), 202 (asynchrone), 204 (sans corps), 206 (Range) ; jamais 200 avec {"error": …}. 3xx : 301/308 permanents, 302/307 temporaires (307/308 gardent méthode et corps), 304 (cache valide) ; requests suit les redirections.
+4xx : 400, 401 (qui êtes-vous ?), 403 (interdit), 404, 405 (+ Allow), 408, 409 (conflit d'état), 422 (valeurs invalides ; FastAPI 422, DRF 400), 429 (Retry-After). 5xx : 500, 501, 502 (amont absent/invalide), 503, 504 (amont lent, 60 s chez NGINX).
+Qui répond (8) : passerelle = 401, 429, 404 (route inconnue), 502, 504 ; service = 200/201/204, 404, 409, 422, 500 ; pas de code = erreur réseau. Paires piégeuses : 401/403, 400/422, 502/504, 404/405, 302/307. Débogage : réponse ? → 1er chiffre → corps et en-têtes → corriger.
+Méthodes : GET, HEAD, OPTIONS (sûres), PUT et DELETE (idempotentes), POST (ni l'une ni l'autre), PATCH (selon). Idempotent = réessayable après un timeout. Contrat d'API Book&Ride (12) et code FastAPI/requests (13).
+Outils, bibliothèques, commandes
+Pile : nginx:alpine, FastAPI ≥ 0.112, SQLAlchemy ≥ 2, psycopg[binary], prometheus-client (rentals), pytest, httpx, postgres:16-alpine, prom/prometheus:latest (optionnel).
+Ports : 8000 = passerelle (NGINX sur 80, 8000:80), seul port publié ; 8080 = port interne de api et rentals ; 9090 = Prometheus optionnel.
+Démo : clés dev-key-123 → utilisateur 1, dev-key-456 → utilisateur 2 ; mots de passe dev123 et rentals123 (valeurs de démonstration).
+Commandes : docker compose up -d --build, restart gateway, logs gateway, ps (5 conteneurs), stop/start rentals, stop gateway, exec rentals pytest -q, up -d --scale rentals=2 (bonus) ; flood : 40 curl -s -o /dev/null -w "%{http_code}\n" puis sort | uniq -c (PowerShell : Group-Object) ; /metrics non routé, lu via docker compose exec rentals python -c "import urllib.request; …".
+Directives NGINX : upstream, location, proxy_pass, proxy_set_header, limit_req_zone, limit_req, limit_req_status, map, return.
+Toolkit : curl -i, DevTools, Swagger, requests, httpbin.org/status/<code>.
+Structure du cours
+Unit 04 : 2 h, équipes de 2-3 (les mêmes qu'à l'Unit 03). Prérequis : monolithe Unit 03 qui répond sur :8080/health (sinon version de référence). Production : gateway + 2 services + README + ADR-002.
+
+Horaire	Étape
+0:00-0:25	Théorie (slides)
+0:25-0:45	CP1 Reverse proxy (20 min), entrée :8000
+0:45-1:10	CP2 Gateway security (25 min), clés d'API et rate limiting
+1:10-1:45	CP3 Extract a microservice (35 min), rentals + sa base
+1:45-1:55	CP4 Observability (10 min), /health et /metrics
+1:55-2:00	Wrap-up & démo (5 min), test de panne, rendu
+Unit 04bis : leçon autonome ≈ 45 min (exercices 10 + 5 + 15 min), à réutiliser diapo par diapo (labs FastAPI : 201/204/404/422 ; gateway : 401/429/502/504).
+
+Exercices, labos, évaluations
+Lab « API Gateway · From Monolith to Microservices » (« Unit 04 - API Gateway.docx »)
+CP1 (20 min) : gateway/nginx.conf v1 (upstream books_service { server api:8080; }, proxy_pass, Host, X-Real-IP, X-Forwarded-For) ; service gateway (8000:80) et retrait du ports: de api. Attendu : :8000/health et :8000/books OK, :8080/health → curl: (7) Failed to connect.
+CP2 (25 min) : v2 : zone perip (10 Mo, 10 r/s par IP), map des clés, limit_req … burst=20 nodelay + limit_req_status 429, /health de la gateway ("component":"gateway"), /books public, /rentals protégé (401 {"detail":"Missing or invalid API key"}, sinon X-User-Id posé), 404 {"detail":"Unknown route"} pour le reste. Tests : sans clé 401 ; dev-key-456 201 ; faux X-User-Id: 1 ignoré (locations à l'utilisateur 2) ; flood de 40 → exemple 25 × 200 / 15 × 429.
+CP3 (35 min) : créer rentals-service/ (copier Dockerfile, pytest.ini, db.py, pricing.py, test_pricing.py ; écrire requirements.txt, models.py, schemas.py, main.py) avec X-User-Id obligatoire et arrêt possible seulement de sa propre location (sinon 404) ; retirer rentals du monolithe ; Compose : rentals (v0.2.0) + rentals-db (volume rentalsdata) ; nginx v3 : upstream rentals_service { server rentals:8080; }, /books/health et /rentals/health publics. Attendu : 5 conteneurs, ids de location repartant à 1. Test d'isolation : stop rentals → books: 200, rentals: 502 ; question : et si on arrête la gateway ?
+CP4 (10 min) : métriques http_requests_total, http_request_duration_seconds, rentals_started_total, rentals_revenue_eur_total + GET /metrics. Optionnel : Prometheus (scrape 5 s sur rentals:8080, port 9090).
+Wrap-up : Unit 03 vs Unit 04 : 2 → 5 conteneurs ; :8080 → :8000 ; aucune auth → clé vérifiée à la gateway ; changer le prix = tout reconstruire → seulement rentals ; panne de rentals = books tombe aussi → books continue ; une base avec jointures → deux bases sans jointure ; complexité faible → plus élevée.
+5 questions : trois responsabilités retirées aux services ; pourquoi rentals ne publie pas son 8080 (sinon on contourne la gateway et on choisit son X-User-Id) ; réduire le SPOF (répliques, health checks, redémarrage auto) ; comment rentals obtient le titre d'un livre (appel HTTP synchrone ou copie par événements, plus de jointure SQL) ; le découpage valait-il la peine (« it depends on… »).
+Rendu (Units 03 + 04) : bookandride/ zippé sans .env, démarrant avec docker compose up -d --build ; README.md (5 étapes max, schéma, 8-10 curl dont 401 et 429) ; docs/adr/ADR-001-architecture.md et ADR-002-api-gateway.md (pourquoi NGINX, où se fait l'authentification, valeurs du rate limit) ; réponses aux 5 questions.
+Barème (/20) : Unit 03 monolithe Compose + CRUD books/recherche 4 ; rentals + prix + tests unitaires 3 ; gateway seul point d'entrée et routage 3 ; API key (401) et rate limit (429) démontrés 3 ; rentals extrait (conteneur + base) et test de panne expliqué 4 ; README, ADR-001, ADR-002 et réponses 3.
+Bonus : Traefik ou Kong ; --scale rentals=2 (redémarrer la gateway) ; CORS ; JWT.
+Corrigé « Unit 04 - API Gateway - sol.docx » (non recopié)
+Ajoute des « Teacher notes », le main.py de rentals complet avec métriques, le nginx.conf et le docker-compose.yml finaux, test_rentals_api.py, et les réponses attendues. Contrôles : 22-26 réponses 200 au flood sont normales (≈ 21 en rafale) ; 502 = NGINX ne joint pas son upstream ; ancien conteneur sur 8080 → up -d --force-recreate ; stop gateway = tout tombe (SPOF) ; en production : clés en base ou fournisseur d'identité, JWT (plugin Kong, auth_request) ; oubli de --build après suppression de fichiers → image avec l'ancien rentals ; « host not found in upstream rentals » → service non défini ou arrêté.
+
+Unit 04bis : exercices et fiche
+Ex. 1 (10 min) : 10 situations → code (200, 201, 422, 401, 409, 403, 405, 502, 429, 504). Ex. 2 (5 min) : corriger 5 erreurs d'une fiche (200 « No Content », 301, 302, 304, 502 « Service Unavailable »). Ex. 3 (15 min) : provoquer les codes avec curl -i et requests sur httpbin.org (301 s'affiche 200) ; repli : l'API Book&Ride.
+Fiche « Unit 04bis - HTTP Status Codes Methods - Cheat Sheet.pdf » (A4, 2 pages) : codes 2xx-5xx, indices de débogage, paires piégeuses ; tableau des méthodes (corps, sûre, idempotente, cacheable), CRUD ↔ HTTP, règles pratiques (404, 405 + Allow, 201 + Location, 204 sans corps), RFC 9110.
+Projet de départ / code fourni
+« Unit 04 - solution code (bookandride).zip » (26 fichiers, solution sans README ni docs/adr/) : docker-compose.yml, .env.example, prometheus.yml, gateway/nginx.conf, api/ (service books : app/, routers/books.py, tests) et rentals-service/ (app/ : db.py, main.py, models.py, pricing.py, schemas.py ; tests/).
+Architecture : Client → gateway :8000 → { api:8080 (books, v0.1.0, base db) | rentals:8080 (v0.2.0, base rentals-db) }. nginx.conf : zone perip, map des clés, deux upstreams, /books/health et /rentals/health publics, /rentals protégé, 404 ailleurs. rentals : /rentals/health, POST /rentals/start, POST /rentals/stop (404 si pas le propriétaire), GET /rentals (de l'utilisateur courant), /metrics, X-User-Id obligatoire.
+
+Pièges et points d'attention
+Incohérences vérifiées (slides, lab, corrigé, zip)
+Nombre de tests : le lab annonce 3 passed pour exec rentals pytest -q, le corrigé 6 passed, et le zip contient 6 tests dans rentals-service (4 de prix + 2 de test_rentals_api.py, fichier absent du lab) et 5 dans api/. Les élèves verront 4 s'ils copient seulement les tests de prix.
+Zip identique à l'ancien « 03b » : identique octet pour octet à « Unit 03b - solution code (bookandride).zip » (cmp). Il garde dans api/ les fichiers que le lab demande de supprimer (routers/rentals.py, cassé car Rental n'existe plus dans models.py, pricing.py, tests/test_pricing.py) ; seul main.py ne les inclut plus.
+Prometheus : proposé en option dans le lab, prometheus.yml fourni, mais aucun service prometheus dans le docker-compose.yml du zip ni du corrigé (« 5 conteneurs » reste exact sans lui).
+ADR-002 : exigé au rendu, au barème et aux diapos 30-31, mais sans checkpoint, modèle ni exemple (ADR-001 en a un dans l'Unit 03) ; prévoir un squelette Status/Context/Decision/Consequences.
+Durées : lab 25 min de théorie ; diapo 2 « 25 min + 10 min de rappel » + 95 + 5 = 135 min pour une séance de 2 h (la diapo 1 dit 25-30 min) : raccourcir le rappel ou le quiz.
+/health et localhost:8080 : {"status":"ok","version":"0.1.0"} du CP1 n'est valable qu'avec nginx v1 (dès v2 : "component":"gateway", santé de l'API sur /books/health). Via la passerelle DELETE /health donne 200 (le return de NGINX ignore la méthode), alors que l'exercice 1 n°7 et le repli de la diapo 16 attendent 405 ; curl localhost:8080/books/999 (toolkit, diapo 10) échoue dès le CP1.
+Slides vs config : Retry-After: 1 (diapo 21) n'est pas ajouté par la config du lab ; la diapo 17 omet X-API-Key côté service alors que proxy_pass la transmet ; la diapo 15 place le rate limit avant l'authentification, or le if … return 401 (phase rewrite) précède limit_req (preaccess) dans NGINX (d'après la doc, non testé ici) ; la diapo 19 nomme rentals1/rentals2 mais le bonus utilise --scale rentals=2.
+Toolkit vs lab : diapo 12 POST /rentals/{id}/end (lab : /rentals/stop), 409 ISBN exists (pas d'ISBN dans Book), PUT = remplacement total (le PUT du lab est partiel) ; diapo 11 PUT sans 201, fiche avec 201 ; aucun 403 dans le lab (exercice 1 n°6 théorique) ; pied de page du PDF « BTS B2AI » (classe : B1AI).
+Flood : 25/15 (lab), 22-26 (corrigé), 21 d'un coup (diapos) ; limit_req s'applique aussi à /health.
+Autres points d'attention
+NGINX : un location avec un proxy_set_header n'hérite plus des autres (en-têtes répétés) ; upstreams résolus au démarrage ; nodelay rejette l'excédent (429) au lieu de le ralentir.
+Docker : --build après chaque modification ; changer le mot de passe de rentals-db après création impose down -v.
+Sécurité : publier uniquement 8000 ; clés statiques, dev123/rentals123 et create_all = démo ; ne jamais commiter .env.
+Données et métriques : anciennes locations restées dans la base books ; label path brut = risque de cardinalité.
+Architecture : la passerelle est un SPOF et un saut réseau de plus ; pas de logique métier dedans.
+Fichiers de l'unité
+Dossier unit04 - API Gateway/ (nouveau ; « - sol » = corrigés enseignant) :
+
+« Unit 04 - API Gateway.docx » (énoncé + barème), « Unit 04 - API Gateway.pptx » (31 diapos), « Unit 04 - API Gateway - sol.docx » (corrigé)
+« Unit 04bis - Toolkit - HTTP Status Codes Methods.pptx » (18 diapos)
+Restent dans unit03 - Architectures/ : « Unit 04 - solution code (bookandride).zip » et « Unit 04bis - HTTP Status Codes Methods - Cheat Sheet.pdf ».
+Unit 03 : « Unit 03 - Monolith vs Microservices.docx / .pptx / - sol.docx / - Handout.pdf » et « Unit 03 - solution code (bookandride).zip » dans unit03 - Architectures/ ; les anciens « Unit 03a/03b » et « Unit 03 - Architectures.pdf » sont rangés dans old/.
+Liens
+DATOP2 · Unit 3 : monolithe Book&Ride (prérequis, ADR-001).
+DATOP2 · Unit 1 : API/REST/HTTP/JSON et codes de statut.
+DATOP2 · Unit 2 : FastAPI, Pydantic, pytest.
+Unit 3 : SQL/bases de données (PostgreSQL).

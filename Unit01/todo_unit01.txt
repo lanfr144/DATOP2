@@ -1,0 +1,122 @@
+DATOP2 · Unit 1 — API Basics
+Fermer ✕
+DATOP2 — Unit 01 : API Basics (Introduction to APIs & Principles)
+En une phrase : Cette unité présente ce qu'est une API, comment fonctionne le cycle requête/réponse HTTP, et compare les trois grands styles (REST, SOAP, GraphQL) avant de faire pratiquer HTTP, JSON et (en recherche autonome) gRPC via trois exercices ; un projet exemple « GESTEL » (FastAPI + SQLAlchemy) illustre une API réelle.
+
+Objectifs d'apprentissage
+Définir une API (Application Programming Interface) et expliquer son rôle d'intermédiaire entre deux logiciels, indépendamment de leur architecture ou de leur langage.
+Décrire le cycle requête → traitement serveur → réponse (endpoints, méthodes, codes de statut, corps).
+Distinguer REST, SOAP et GraphQL : principes, avantages, inconvénients, cas d'usage typiques.
+Appeler une API REST publique depuis un navigateur, Postman ou Python (requests) et lire une réponse JSON.
+Manipuler du JSON en Python (json.loads, json.dumps) et le comparer à XML.
+Se documenter de façon autonome sur gRPC (Protocol Buffers, HTTP/2), non couvert par le cours.
+Connaître les bonnes pratiques de conception (nommage cohérent, documentation, versioning) et les bases de sécurité (clés d'API, OAuth, HTTPS).
+Notions clés
+API : ensemble de protocoles, outils et définitions permettant à différentes applications de communiquer. Analogie du cours : la « road trip » (les API sont les stations-service et les cartes) ; celle du restaurant pour le cycle requête/réponse (commande = requête, cuisine = traitement serveur, assiette = réponse).
+Endpoint : URL appelée. Méthode : ce qu'on veut faire (GET, POST, PUT, DELETE).
+Réponse HTTP : composée d'un status code (200 = OK, 404 = Not Found, 500 = Server Error), de headers (métadonnées) et d'un body (les données, en général JSON).
+REST (Representational State Transfer) : style architectural le plus répandu, fondé sur les méthodes HTTP standard appliquées à des ressources identifiées par une URL/URI.
+GET : lire une ressource ; POST : créer ; PUT : mettre à jour/remplacer ; DELETE : supprimer. Lien avec CRUD (POST = Create, GET = Read, PUT = Update, DELETE = Delete). PATCH (mise à jour partielle) n'est cité que dans l'exercice 1 et dans les notes du PPTX.
+Format le plus courant : JSON (léger, lisible par humains et machines) ; XML aussi possible.
+Stateless : chaque requête contient toutes les informations nécessaires, le serveur ne conserve pas de session entre requêtes → facilite la montée en charge horizontale.
+Principes RESTful listés dans le cours : statelessness, séparation des responsabilités (client/serveur découplés), architecture en couches, support du cache, interface uniforme, accent sur les ressources (URI + CRUD), support de types de médias standard (JSON, XML, texte brut).
+Avantages de REST : scalabilité, conventions universelles, interopérabilité (tout client HTTP), performances (cache réduit latence et charge serveur).
+Inconvénients de REST : incompatibilité avec le temps réel (modèle requête-réponse), surcoût pour les données binaires (encodage/décodage → bande passante, risque de timeout), dépendance à HTTP.
+SOAP (Simple Object Access Protocol) : protocole strict, messages toujours en XML suivant un schéma strict ; contrat standardisé via WSDL (Web Service Definition Language). Transports possibles : HTTP, SMTP, TCP (et même Microsoft Message Queuing, MSMQ). Fonctions avancées : WS-Security, transactions, livraison garantie.
+Structure d'un message : Envelope (enveloppe tout le message), Header (métadonnées, ex. authentification), Body (la requête/réponse réelle) ; élément Fault pour la gestion d'erreurs standardisée.
+Avantages : extensibilité (espaces de noms XML, en-têtes personnalisés), multi-protocoles, typage fort (schéma XML), gestion d'erreurs standardisée, sécurité renforcée (signatures numériques, tokens, chiffrement).
+Inconvénients : moins performant (XML verbeux), complexe, moins intuitif (centré sur actions/méthodes plutôt que ressources).
+Encore utilisé dans la banque, les télécoms et les grands systèmes d'entreprise.
+REST vs SOAP : REST convient mieux aux opérations CRUD (ex. un CMS), au cache et aux API publiques ; SOAP convient aux systèmes à exigences de sécurité/réglementation strictes (finance, santé) grâce à WS-Security et aux contrats fortement typés.
+GraphQL : développé par Facebook en 2015 ; langage de requête pour API et runtime d'exécution. Un seul endpoint ; le client précise exactement les champs voulus → évite l'over-fetching (trop de données) et l'under-fetching (pas assez). Schéma fortement typé, auto-documenté. Plus complexe à mettre en place que REST, et le cache est plus difficile (requêtes dynamiques). Les requêtes GraphQL sont envoyées en POST vers la même URL.
+Tableau comparatif (cours, §2.4) :
+Style : REST = style architectural ; SOAP = protocole strict ; GraphQL = langage de requête & runtime.
+Format : REST JSON/XML ; SOAP XML uniquement ; GraphQL JSON (basé sur schéma).
+Endpoints : REST multiples (par ressource) ; SOAP unique (contrat de service) ; GraphQL unique.
+Flexibilité : Moyenne / Faible / Haute. Complexité : Faible / Élevée / Modérée-Élevée.
+Usages : Web et mobile / banque, télécoms, entreprise / web et mobile modernes.
+JSON vs XML : dans le PPTX, « les balises ouvrent et ferment autour de chaque valeur → plus verbeux, plus lourd à transférer ».
+gRPC (exercice 3, hors cours) : cadre RPC (Google Remote Procedure Call) ; à rechercher sur grpc.io. Les mots-clés fournis par l'énoncé : HTTP/2, Protocol Buffers (protobuf), microservices.
+Intégration d'API : image des « briques Lego » ; sécurité : clés d'API, jetons OAuth, HTTPS, autorisation ; exemples réels : Google Maps API (Uber, Airbnb), API Twitter/X, API bancaires PSD2 (UE, fintechs comme Revolut ou N26), santé (agrégation de dossiers patients), e-commerce (API de paiement).
+Tendances : API pilotées par l'IA (NLP, analytique prédictive), ML, IoT, serverless, microservices.
+Outils, bibliothèques, commandes
+Python requests : requests.get(url), requests.post(url, json=payload), response.status_code, response.json(), response.text.
+Module json : json.loads(chaine) (str → dict), json.dumps(dict, indent=2) (dict → str).
+API publiques utilisées : Open-Meteo (https://api.open-meteo.com/v1/forecast?latitude=49.6117&longitude=6.13&current_weather=true, sans clé d'API) ; JSONPlaceholder (https://jsonplaceholder.typicode.com, fausse API REST gratuite) ; API GraphQL publique https://countries.trevorblades.com/ ; Postman (web.postman.co) comme alternative au navigateur.
+Exemple 1 (unit01/example1.py) : coordonnées du Luxembourg (latitude 49.6117, longitude 6.13), construction de l'URL avec une f-string, if response.status_code == 200: puis lecture de data["current_weather"] (champs temperature, windspeed, winddirection, weathercode, time) ; sinon affichage du code d'erreur et du texte.
+Exemple GraphQL : requête query { country(code: "FR") { name capital currency } } envoyée par requests.post(url, json={"query": query}), lecture de data["data"]["country"].
+L'exécution est démontrée dans PyCharm (notes du PPTX).
+Structure du cours
+Le Word COURSE et le PPTX (25 diapositives) suivent la même trame :
+
+Introduction : qu'est-ce qu'une API, comment ça marche, types d'API (diapos 3-5).
+§2.1 REST : méthodes HTTP, caractéristiques, exemple 1 Open-Meteo pas à pas (diapos 6-11), principes RESTful et avantages/inconvénients (12-13).
+§2.2 SOAP : enveloppe/en-tête/corps, exemple XML bookstore, avantages/inconvénients (14-16) ; sous-section 2.2.1 REST vs SOAP (dans le Word uniquement, sous forme de texte).
+§2.3 GraphQL (diapo 17).
+§2.4 Comparaison des trois types (diapo 18).
+Intégration, bonnes pratiques de conception, sécurité, applications réelles, tendances, FAQ (diapo 19, partiellement 20). La FAQ n'est que dans le Word (exemples : Google Maps API, Twitter API, Stripe ; utilité de la documentation d'API).
+§3 Exemples et études de cas : Google Maps, Twitter, PSD2 (diapo 20).
+§4 Mini-activité de classe / lab (diapo 21).
+§5 Points clés (diapo 25).
+Le fichier LAB contient les trois exercices, repris dans les diapos 22-24. Le PPTX ajoute des notes de l'intervenant ; certaines contiennent les réponses (à ne pas divulguer aux élèves).
+
+Exercices, labos, évaluations
+Mini-activité (4. Mini Class Activity / Lab) : ouvrir JSONPlaceholder ou Postman, exécuter GET /posts/1, puis la requête Open-Meteo pour le Luxembourg ; discussion : quel type d'API, quel protocole et quel format de données ?
+Exercice 1 – Comprendre HTTP dans les API
+Partie A (théorie) : expliquer le rôle de GET, POST, PUT, DELETE, PATCH ; associer les codes 200, 404, 500 à leur signification (page non trouvée / requête réussie / erreur interne du serveur).
+Partie B (pratique, JSONPlaceholder) : GET du post 1 (quel titre ?) ; POST sur /posts avec le corps {"title": "DATOP2 Test", "body": "This is a new post.", "userId": 1} (quel id est renvoyé ?).
+Partie C (Python, optionnelle) : GET, POST et GET invalide sur /posts/999999 pour provoquer une erreur, afficher les codes de statut et les réponses.
+Livrables : réponses écrites (A), réponses JSON (B et C), réflexion sur la contribution des méthodes HTTP et des codes de statut à des API claires et fiables.
+Exercice 2 – Travailler avec JSON
+A : qu'est-ce que JSON et pourquoi est-il si utilisé dans les API ? deux différences JSON/XML ; trois affirmations vrai/faux (les clés doivent être des chaînes ; JSON peut contenir des tableaux ; JSON dépend du langage de programmation).
+B : lire un objet JSON de livre (id, title, author, genres, available) et répondre à 3 questions (valeur de title, type de genres, sens de "available": true).
+C : écrire l'objet JSON d'un étudiant (id 101, name Alice, age 22, enrolled true, courses APIs/Databases/Networking).
+D (optionnelle) : parser une chaîne JSON avec json.loads, sérialiser un dict avec json.dumps(..., indent=2).
+Livrables : réponses écrites A et B, objet JSON de la partie C.
+Exercice 3 – Comprendre gRPC (« pour aller plus loin », tâche de recherche sur grpc.io) : qu'est-ce que gRPC et en quoi diffère-t-il de REST ? pourquoi protobuf plutôt que JSON ? pour quels types d'applications est-il utile ? plus trois affirmations vrai/faux (basé sur HTTP/2 ; messages lisibles comme du JSON ; courant dans les microservices).
+Aucune durée n'est indiquée. Des corrigés existent uniquement sous forme de notes de l'intervenant dans le PPTX (pas de fichier « sol » dédié pour cette unité) ; ils ne sont pas reproduits ici.
+Projet exemple GESTEL (code)
+Petit projet FastAPI (titre « GESTEL API », description « A simple REST API with login UI. », version 0.1.0) qui montre une API réelle avec base de données et interface de connexion. Il ne fait pas l'objet d'un exercice dans les documents Word ; c'est un exemple de code.
+
+Pile (requirements.txt) : fastapi==0.107.0, uvicorn[standard]==0.23.2, SQLAlchemy==2.0.32, PyMySQL==1.1.0, python-dotenv==1.0.0, email-validator>=2.0.0, Jinja2==3.1.2, python-multipart==0.0.6, passlib[bcrypt]==1.7.4, python-jose[cryptography]==3.1.0, bcrypt==4.0.1, alembic==1.12.0.
+Lancement (README) : copier .env.example vers .env (identifiants MySQL et nom de base à renseigner), créer un environnement virtuel (python -m venv .venv, activation PowerShell), pip install -r requirements.txt, puis uvicorn app.main:app --reload --host 0.0.0.0 --port 8000.
+Documentation : Swagger UI servie sur /swagger (docs_url="/swagger"), ReDoc sur /redoc, OpenAPI sur /openapi.json ; la route /docs est une page « enveloppe » personnalisée (Jinja2 + iframe vers /swagger) accessible seulement si connecté.
+Endpoints API : GET /healthy (renvoie {"status": "ok"}), POST /users (création ; erreur 400 « Email already registered » si doublon), GET /users (paramètres skip=0, limit=100), GET /users/{user_id} (404 « User not found »). Les schémas Pydantic UserCreate (name, email EmailStr, password) et UserRead (id, name, email) servent de response_model.
+Endpoints UI : / (redirige vers /dashboard ou /login), GET/POST /login, GET/POST /register, GET /dashboard (protégé, l'aperçu de tous les utilisateurs — 50 max — n'apparaît que pour le compte administrateur de démo), GET /logout. Les gabarits Jinja2 (login.html, register.html, dashboard.html, docs.html) utilisent Tailwind via CDN.
+Architecture en fichiers : app/main.py (routes), app/models.py (modèle SQLAlchemy User : id, name String(128), email String(256) unique/indexé, hashed_password String(256)), app/schemas.py, app/crud.py (get_user, get_user_by_email, get_users, create_user), app/auth.py, app/utils.py, app/database.py.
+Authentification : mot de passe haché avec passlib/bcrypt ; jeton JWT (python-jose, algorithme HS256, expiration par défaut 60 minutes, configurable par variable d'environnement) stocké dans un cookie access_token avec httponly=True et max_age=3600 ; la route de connexion renvoie une redirection 302 vers /dashboard. La clé secrète est lue dans une variable d'environnement (valeur par défaut factice dans le code, à remplacer).
+Base de données (database.py) : DATABASE_URL lu via python-dotenv ; si absent, ou si MySQL est injoignable, repli automatique sur SQLite (sqlite:///./gestel.db) ; recréation de la base SQLite si la colonne hashed_password manque. SessionLocal et dépendance get_db() (générateur avec yield + close()).
+Migrations Alembic : alembic revision --autogenerate -m "..." puis alembic upgrade head ; alembic.ini utilise sqlalchemy.url = env:DATABASE_URL.
+CORS : middleware CORSMiddleware ouvert (allow_origins=["*"]) — « à adapter » selon le code.
+test_mysql_connection.py : petit script PyMySQL testant la connexion à 127.0.0.1:3306 et lisant mysql.user.
+Un compte de démonstration est créé au démarrage (nom « Admin », adresse admin@example.com) : le code précise que c'est pour la démo locale uniquement (le mot de passe n'est pas reproduit ici).
+Pièges et points d'attention
+Incohérence de classe : la diapositive de titre du PPTX indique « DATOP2 · B2AI » alors que la classe du cours est B1AI.
+Le PPTX ne porte pas le même nom de dossier que le code : l'exemple cité (unit01/example1.py) n'est pas fourni dans le dossier de l'unité (seul le projet GESTEL l'est).
+Coquilles dans le Word : « SMPT » au lieu de SMTP ; « Incompatbility » ; « Simple Object Access Protocol » vs « Web Service Definition Language » correct ; le cours écrit « Twitter API » alors que le PPTX précise « Twitter (X) API ».
+Le texte du cours annonce « stage routes » (probablement « country roads » dans le PPTX) : analogie approximative.
+L'affirmation « JSON (schema-based) » pour GraphQL dans le tableau est une simplification : le format est JSON, mais c'est le schéma GraphQL qui décrit les types.
+Le tableau du cours dit SOAP « Single endpoint (service contract) » alors que SOAP peut exposer plusieurs services décrits par WSDL ; à considérer comme simplification pédagogique.
+Dans GESTEL : orm_mode = True (Pydantic v1) ; datetime.utcnow() ; require_user lève une HTTPException avec le code 302, pratique atypique ; POST/GET /users ne sont pas protégés par authentification ; CORS totalement ouvert ; mot de passe administrateur de démo en dur dans le code : à ne jamais reproduire en production. test_mysql_connection.py se connecte à MySQL avec l'utilisateur root sans mot de passe (contexte de développement local).
+GET /docs est redéfini par l'application alors que FastAPI expose normalement Swagger sur /docs ; ici Swagger est déplacé sur /swagger.
+Le champ to_encode.update({"exp": ...}) utilise l'heure UTC ; bcrypt==4.0.1 est épinglé (compatibilité connue avec passlib 1.7.4).
+L'exercice 3 (gRPC) n'est pas traité dans le cours : les élèves doivent chercher eux-mêmes.
+Ne pas confondre response.text (chaîne brute) et response.json() (dict Python).
+JSONPlaceholder est une API « factice » : les ressources créées par POST ne sont pas réellement persistées.
+Fichiers de l'unité
+unit01 - API Basics/Unit 01 - API Basics (COURSE).docx — cours écrit
+unit01 - API Basics/Unit 01 - API Basics (LAB).docx — exercices 1 à 3
+unit01 - API Basics/Unit 01 - API Basics.pptx — 25 diapositives avec notes
+unit01 - API Basics/GESTEL/README.md
+unit01 - API Basics/GESTEL/requirements.txt
+unit01 - API Basics/GESTEL/alembic.ini
+unit01 - API Basics/GESTEL/test_mysql_connection.py
+unit01 - API Basics/GESTEL/app/main.py, models.py, schemas.py, crud.py, auth.py, utils.py, database.py
+unit01 - API Basics/GESTEL/templates/login.html, register.html, dashboard.html, docs.html
+Fil rouge : où se place cette unité
+Étapes 1 et 2 du schéma : le prompt (par exemple Claude) est mis en forme en JSON (json.dumps, requests.post) et envoyé à une API REST (sans état, différente de SOAP, GraphQL ou gRPC) ; le verbe HTTP choisit l'action (POST créer, GET lire, PUT/PATCH modifier, DELETE supprimer). Toute la suite de la chaîne (frameworks, journaux, tableaux de bord) part d'une requête bien formée. Vue d'ensemble : DATOP2 · Unit 0.
+
+Liens
+DATOP2 · Unit 2 : les frameworks (FastAPI, Django) qui permettent de construire ce type d'API.
+DATOP2 · Unit 3 : architectures (monolithe, microservices, etc.) et projet Book&Ride, qui réutilisent FastAPI/SQLAlchemy/JWT vus ici.
+Unit 3 : notions de bases de données de l'unité correspondante de DATOP1, utiles pour la partie SQLAlchemy/SQLite/MySQL de GESTEL.

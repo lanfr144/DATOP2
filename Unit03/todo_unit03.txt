@@ -1,0 +1,96 @@
+DATOP2 · Unit 3 — Monolith vs Microservices (monolithe modulaire, Book&Ride)
+Fermer ✕
+DATOP2 — Unit 03 : Monolith vs Microservices (monolithe modulaire, Book&Ride)
+En une phrase : première moitié du projet fil rouge « Book&Ride » (la seconde est l'Unit 04 « API Gateway ») : une séance de 2 h où l'on compare monolithe et microservices en théorie (24 diapos), puis où l'on construit un monolithe modulaire (FastAPI + PostgreSQL sous Docker Compose, deux routers books et rentals, règle de prix testée) et où l'on consigne le choix dans un ADR-001.
+
+> Cette unité remplace l'ancienne « 03a ». L'ancien « 03b » (passerelle NGINX, extraction de rentals) est devenu l'Unit 04 et n'est plus traité ici.
+
+Objectifs d'apprentissage
+À la fin de la séance, l'étudiant sait :
+
+expliquer les compromis monolithe / microservices et justifier un choix dans un ADR ;
+lancer une API et une base PostgreSQL ensemble avec Docker Compose ;
+structurer un monolithe en modules (routers) qui partagent une base de code et une base de données ;
+implémenter une règle métier (prix) et la protéger par des tests unitaires.
+Notions clés
+Supports : « Unit 03 - Monolith vs Microservices.pptx » (24 diapos, avec notes de l'enseignant)
+Cadre (diapos 1-4). Units 03 et 04 = un seul projet en deux séances (monolithe aujourd'hui ; passerelle puis premier microservice la semaine suivante). Cas Book&Ride : trois capacités métier (Books, Rentals à 0,25 €/min plafonné à 12 €, Users). Vote de départ (option A un bloc/une base, option B un bloc et une base par capacité), repris à la fin. Vocabulaire : processus, déploiement, couplage (faible = on change A sans toucher B), cohésion, mise à l'échelle verticale/horizontale.
+
+Trois monolithes (diapos 5-6). Monolithe : une base de code, un déploiement, une base, appels en mémoire (décision de déploiement, pas jugement de qualité). Monolithe modulaire : un déploiement, modules aux frontières claires, facile à extraire : c'est le lab (routers/books.py, routers/rentals.py). Monolithe distribué : services si couplés qu'ils se déploient ensemble (anti-patron ; cause : découper trop tôt ou partager une base).
+
+Microservices (diapos 7-8). Définition Lewis/Fowler (2014) : petits services, chacun son processus, communication réseau, déploiement indépendant, une capacité métier, leurs propres données. Six caractéristiques : but unique, déployable indépendamment, faiblement couplé via API, propriétaire de ses données, petite équipe (Conway), « tombe seul ».
+
+Comparer (diapos 9-15). Diapo 9 : monolithe (api :8080, 2 conteneurs, 1 base) vs Unit 04 (gateway :8000, 5 conteneurs, 2 bases). Diapo 10 : communication synchrone (HTTP) vs asynchrone (messages/broker). Diapo 11 : appel de fonction vs httpx.get(..., timeout=2.0) avec gestion d'erreur (503 ?) : la différence pratique majeure. Diapo 12 : on copie tout le monolithe vs seulement rentals (×100 un samedi ensoleillé). Diapo 13 : base partagée (jointures, mais couplage caché) vs base par service (pas de JOIN). Diapo 14 : cohérence éventuelle (stock de « Dune » mis à jour 0,5 s plus tard : acceptable pour un stock, pas pour un solde). Diapo 15 : 8 faux postulats du calcul distribué (réseau fiable, latence nulle, bande passante infinie, réseau sûr, topologie stable, un administrateur, coût nul, réseau homogène) → timeouts, retries, health checks, supervision.
+
+Décider (diapos 16-18). Tableau de compromis (démarrage, déploiement, mise à l'échelle, pannes, performance, cohérence, technologies, tests, DevOps) ; guide « it depends » ; règle Monolith First (Fowler, 2015). Histoires : Netflix (microservices après la panne de 2008, migration finie en 2016), Shopify (monolithe modulaire), Prime Video (2023 : un outil de supervision revient à un processus, ≈ −90 % de coût pour cet outil seulement).
+
+ADR et activités (diapos 19-24). ADR (Nygard, 2011) : Status, Context, Decision, Consequences (+/−), un fichier numéroté par décision. Think-pair-share de 5 min (3 développeurs : monolithe ? deux signaux de bascule ? « books et rentals séparés mais changés ensemble » = monolithe distribué). Quiz V/F de 3 min (réponses : faux, faux, vrai, faux, vrai). Diapos 22-23 : lab et plan ; diapo 24 : points à retenir et retour au vote.
+
+Ce qui fait un monolithe (wrap-up) et grille du CP1
+Une base de code (api/), une unité de déploiement, une base (books et rentals côte à côte), appels en mémoire, destin partagé (api tombé = tout tombé). Grille du CP1 : équipe (2-5 personnes → monolithe), trafic (uniforme vs ex. rentals ×100), fréquence de changement, données (partagées/cohérentes vs découpables), délai (produit rapide vs plateforme avec budget DevOps).
+
+Outils, bibliothèques, commandes
+Pile : FastAPI, uvicorn, SQLAlchemy 2, psycopg[binary], Pydantic v2, pytest, httpx ; images python:3.12-slim, postgres:16-alpine.
+Compose : deux services. db (postgres:16-alpine, volume nommé dbdata, healthcheck pg_isready, 5 s / 3 s / 10 essais) ; api (build: ./api, env_file: .env, port 8080:8080, depends_on … condition: service_healthy). Le port de la base n'est pas publié ; entre conteneurs on utilise le nom de service (db, jamais localhost).
+Configuration (.env.example, copié en .env, jamais commité) : DB_USER=app, DB_PASSWORD=dev123, DB_NAME=bookandride, DATABASE_URL=postgresql+psycopg://app:dev123@db:5432/bookandride, APP_VERSION=0.1.0 (valeurs de démo).
+Commandes : cp .env.example .env ; docker compose up -d --build (--build indispensable : le code est copié dans l'image) ; docker compose ps ; docker compose logs api ; docker compose down -v (efface les données) ; docker compose exec api pytest -q ; docker compose exec db psql -U app -d bookandride -c "\dt" (ou SELECT * FROM books;) ; Swagger sur http://localhost:8080/docs ; PowerShell : curl.exe (ou Swagger « Try it out »).
+Code : db.py crée le moteur (pool_pre_ping=True) avec repli SQLite (sqlite:///./dev.db) si DATABASE_URL est absente, et fournit get_db() (une session par requête) ; main.py crée les tables au démarrage (create_all dans lifespan) et inclut les deux routers ; /health exécute SELECT 1 (503 database unavailable si échec).
+Structure du cours
+Une séance de 2 h, équipes de 2-3. Prérequis : labs FastAPI (Unit 02), Docker Desktop. Horaire : 0:00-0:25 théorie ; CP1 Decide 10 min (0:25-0:35) ; CP2 Setup 25 min (-1:00) ; CP3 Books 30 min (-1:30) ; CP4 Rentals 25 min (-1:55) ; wrap-up 5 min.
+
+Exercices, labos, évaluations
+Scénario : Books (liste, recherche, création, modification, suppression : titre, auteur, stock) ; Rentals (démarrer/arrêter une location, 0,25 € par minute démarrée, plafonné à 12 €) ; Users : pas de login, identifiant dans l'en-tête X-User-Id (défaut 1) ; l'authentification réelle passe à la passerelle en Unit 04.
+
+Lab « Build the Book&Ride Monolith » (fichier « Unit 03 - Monolith vs Microservices.docx », 2 h)
+CP1 (10 min) : créer docs/adr/ADR-001-architecture.md (Status, Context, Decision, Consequences ; 5-10 lignes ; inclure « nous reconsidérerons quand… »).
+CP2 (25 min) : arborescence bookandride/ (docker-compose.yml, .env.example, docs/adr/, api/ avec Dockerfile, requirements.txt, pytest.ini (pythonpath = .), app/ : __init__.py vide, main.py, db.py, models.py, schemas.py, pricing.py, routers/__init__.py, routers/books.py, routers/rentals.py, tests/test_pricing.py). Réussite : docker compose ps montre 2 conteneurs (db « healthy »), /health → {"status":"ok","version":"0.1.0"}, Swagger visible. Dépannage : logs api, down -v (mot de passe), __init__.py et app.main:app, port 8080 occupé (8081:8080).
+CP3 (30 min) : modèle Book (id, title 200, author 120, stock défaut 0) ; schémas BookIn, BookUpdate (champs optionnels), BookOut (from_attributes) ; router /books : GET avec paramètre search (ilike sur titre/auteur avec or_), GET /{id} (404), POST (201) fournis ; PUT et DELETE à compléter (404 si absent, exclude_unset=True, 204). Attendus : POST Dune → 201, recherche orwell → 1984, PUT {"stock":10} → 200, DELETE → 204 puis GET → 404, corps {"title":"","stock":-1} → 422 (deux erreurs).
+CP4 (25 min) : pricing.py (PRICE_PER_MINUTE = 0.25, DAILY_CAP = 12.0, calculate_price → ValueError si minutes négatives, arrondi à 2 décimales) ; tests : un fourni (40 min → 10,0), deux à écrire (au plafond, au-dessus) ; modèle Rental ; schémas RentalStart (bike_id au motif ^BIKE-\d{2,}$) et RentalStop ; router fourni : POST /rentals/start (201, 409 si le vélo est déjà loué), POST /rentals/stop (404 si inconnue, 409 si déjà arrêtée ; minutes = max(1, ceil(secondes/60)), heures en UTC), GET /rentals. Réussite : /health, /books, /rentals servis par un conteneur, une base, deux tables (\dt).
+Questions de compréhension (4) : pourquoi un monolithe convient à Book&Ride ; deux signaux pour passer aux microservices ; effet d'une panne de PostgreSQL sur l'API et sur /health ; pourquoi le monolithe modulaire facilite l'Unit 04.
+Rendu : bookandride/ zippé sans .env, docs/adr/ADR-001-architecture.md complété, réponses aux 4 questions (quelques lignes chacune).
+Bonus : GET /books?author=Orwell ; GET /rentals/me (filtre sur X-User-Id) ; plafond par jour au-delà de 24 h (avec test) ; conteneur non-root (useradd -m app + USER app).
+Pas de barème chiffré dans cette unité (le barème sur 20 points appartient à l'Unit 04).
+Corrigé enseignant (« Unit 03 - Monolith vs Microservices - sol.docx », « TEACHER VERSION · do not distribute »)
+Exemple d'ADR-001 (modulaire, équipe de 3, 2026-10-08), TODO complétés, main.py final, bonus tests/test_api.py, réponses attendues, « Teacher notes » (problèmes fréquents : Docker Desktop arrêté, .env absent, hôte DATABASE_URL ≠ db ; si retard, donner le dossier jusqu'au CP2 ; exclude_unset=True = point clé du PUT). Test « au plafond » à 48 min (48 × 0,25 = 12,00 € ; une version antérieure utilisait 50). Ajoute un 4e test (minutes négatives → ValueError). Réponses : /health renvoie 503 si PostgreSQL tombe ; extraire rentals = déplacer router + modèle + pricing. Non recopié ici.
+
+Projet de départ / code fourni
+« Unit 03 - solution code (bookandride).zip » (16 fichiers, code de la solution, pas de README ni de docs/adr/) : docker-compose.yml, .env.example, api/ (Dockerfile, pytest.ini, requirements.txt, app/ : __init__.py, db.py, main.py, models.py, pricing.py, schemas.py, routers/__init__.py, routers/books.py, routers/rentals.py ; tests/test_pricing.py, tests/test_api.py).
+Architecture : Client → api:8080 (FastAPI « Book&Ride API (monolith) », v0.1.0) → db (PostgreSQL 16) ; un seul conteneur applicatif, deux routers (/books, /rentals) + /health, deux tables (books, rentals) dans la même base. Le code du zip correspond au lab (compose, .env.example, main.py final, routers, calculate_price).
+
+Pièges et points d'attention
+Incohérences entre slides, lab, corrigé et code
+Nombre de tests : le lab annonce 3 passed (CP4), le corrigé annonce 4 passed (4 tests de prix), mais le zip contient aussi tests/test_api.py (2 tests : test_books_crud, test_rental_flow) : docker compose exec api pytest -q donne en réalité 6 passed. Aucun des deux documents ne le dit ; test_api.py n'est pas dans l'arborescence du lab.
+Modules Users : les diapos 3, 7 et 9 montrent trois capacités (books, rentals, users) et un bloc « users » dans le monolithe, alors que le lab et le code n'ont que books et rentals (pas de module Users, juste l'en-tête X-User-Id).
+Diapo 6 vs code : la note dit que les modules « n'utilisent que de petites fonctions publiques » ; dans le code, rentals n'appelle jamais books (seul le module de la diapo 11, from .books import get_book, est illustratif : get_book est un handler FastAPI qui exige une session).
+Bonus (?author=, GET /rentals/me, plafond par jour) : absents du code ; la constante DAILY_CAP est en fait un plafond par location.
+Références à l'Unit 04 : le lab, le corrigé et les diapos 1, 2, 9, 12, 13, 24 renvoient à l'Unit 04 « API Gateway » (cohérent avec le renommage). Vérifié dans les textes extraits : aucune mention résiduelle « 03a/03b » dans le lab, le corrigé et les diapos. En revanche, le dossier de l'unité contient encore les anciens fichiers « Unit 03a - … » et « Unit 03b - … » (docx, pptx, sol, zip 03b), « Unit 04 - … » (nouveaux) et « Unit 03 - Architectures.pdf » : risque de confusion, seuls les fichiers « Unit 03 - Monolith vs Microservices… » et « Unit 03 - solution code (bookandride).zip » font foi pour cette note.
+Comportements volontairement provisoires : GET /rentals liste toutes les locations sans filtre utilisateur ; /rentals/stop ne vérifie pas le propriétaire ; X-User-Id a un défaut (1) : tout cela change en Unit 04.
+Autres points d'attention
+Docker : --build après chaque modification ; hôte db ; .env jamais commité ni rendu.
+Démo uniquement : dev123, create_all au démarrage (pas de migrations), repli SQLite, pas d'authentification.
+Heures et prix : minute démarrée (ceil, minimum 1 : 61 s = 2 min), heures en UTC ; SQLite perd le fuseau horaire (d'où le correctif tzinfo dans stop).
+Handout (fiche A4 recto-verso, nouveau)
+« DATOP2 · Unit 03 · Handout » (Unit 03 - Monolith vs Microservices - Handout.pdf, 2 pages) résume l'unité.
+
+Page 1 : « How do we cut an application into pieces, and when should we? » Glossaire (process, déploiement, couplage à réduire, cohésion à augmenter, mise à l'échelle verticale ou horizontale) ; quatre architectures côte à côte : monolithe (« OK to start »), monolithe modulaire (« Best start · our Unit 03 lab »), microservices (« When a real need appears · Unit 04 ») et monolithe distribué (anti-pattern) ; « la même requête, deux architectures » (appel de fonction from .books import get_book, environ 1 µs, contre httpx.get(BOOKS_URL, timeout=2) avec HTTPException(503) à décider) ; communication synchrone ou asynchrone ; propriété des données (base partagée ou base par service, cohérence à terme : le stock de « Dune » vendu à t=0 n'est connu du service books qu'à t=0,5 s) ; mise à l'échelle un samedi ensoleillé (copier toute l'appli ou seulement rentals derrière un load balancer).
+Page 2 : « Choosing & evolving ». Netflix (vers les microservices après une panne de base de 3 jours en 2008), Shopify (reste un monolithe modulaire) et Prime Video (retour au monolithe en 2023, environ 90 % moins cher) ; workflow de décision en quatre questions (nouveau projet au domaine flou -> monolithe modulaire ; vraie douleur ? ; frontière claire avec ses propres données ? ; peut-on l'exploiter : CI/CD, health checks, logs centralisés, monitoring ?), puis extraction d'un seul service derrière une passerelle (Unit 04) et mesure du résultat ; tableau des compromis monolithe / microservices ; les 8 erreurs du calcul distribué ; modèle d'ADR (docs/adr/001-architecture.md) ; extraction pas à pas (passerelle, module avec frontière claire, base propre, routage de /rentals, suppression de l'ancien code) ; rappel « Unit 03 : 2 conteneurs, 1 base ; Unit 04 : 5 conteneurs, 2 bases ».
+Sources citées : Lewis et Fowler (2014), Fowler « MonolithFirst » (2015), Deutsch et Gosling (fallacies), Nygard (2011, ADR).
+Point à vérifier : le pied de page du handout dit « BTS B2AI » alors que les Word de l'unité 3 ont l'en-tête B1AI.
+Fichiers de l'unité
+Dossier unit03 - Architectures/ :
+
+« Unit 03 - Monolith vs Microservices.docx » (énoncé du lab)
+« Unit 03 - Monolith vs Microservices - sol.docx » (corrigé enseignant)
+« Unit 03 - Monolith vs Microservices.pptx » (24 diapos)
+« Unit 03 - Monolith vs Microservices - Handout.pdf » (nouveau, fiche A4 recto-verso)
+« Unit 03 - solution code (bookandride).zip » (monolithe)
+Les anciens fichiers (« Unit 03 - Architectures… », « Unit 03a/03b ») sont rangés dans old/ et ne sont pas indexés.
+L'unité suivante, « Unit 04 - API Gateway… » (+ « Unit 04bis »), a maintenant son propre dossier unit04 - API Gateway/ ; seuls la solution zippée de l'Unit 04 et la cheat sheet HTTP restent ici.
+Fil rouge : où se place cette unité
+Dessinée dans le panneau en bas à gauche du schéma v2 : l'Unit 03 zoome sur l'application derrière les étapes 3 à 5 (le monolithe Book&Ride : API FastAPI, une base PostgreSQL, routeurs /books et /rentals) et pose la question « monolithe ou microservices ? » (ADR-001). L'Unit 04 ajoutera une passerelle devant l'API. Vue d'ensemble : DATOP2 · Unit 0.
+
+Liens
+DATOP2 · Unit 1 : API/REST/HTTP/JSON et codes de statut (201, 204, 404, 409, 422, 503).
+DATOP2 · Unit 2 : FastAPI, Pydantic, pytest, prérequis du lab.
+DATOP2 · Unit 4 : suite du projet (passerelle NGINX, clés d'API, extraction du microservice rentals).
+Unit 3 : SQL/bases de données pour PostgreSQL et les tables books, rentals.

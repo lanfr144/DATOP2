@@ -29,3 +29,7 @@ venv/
 # Photos ecrites pendant les tests (Unit04, ADR-003)
 test-photos/
 *.jpg
+
+# Dossiers/fichiers hors suivi git (décision du 2026-12-09)
+Assessment_1/
+docker_recuperation.docx
