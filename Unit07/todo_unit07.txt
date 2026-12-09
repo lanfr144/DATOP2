@@ -1,0 +1,79 @@
+DATOP2 · Unit 7 — Authentication & Security (Argon2id, JWT, 401/403/404, OAuth 2.0, OWASP API Top 10)
+Fermer ✕
+---
+title: Authentication & Security (Argon2id, JWT, 401/403/404, OAuth 2.0, OWASP API Top 10)
+course: DATOP2
+key: DATOP2-07
+tags: [authentication, authorization, argon2id, password-hashing, jwt, pyjwt, bearer, rbac, bola, owasp, oauth2, oidc, pkce, fastapi, dependencies, 401-403-404, book-and-ride, pytest]
+---
+
+DATOP2 — Unit 07 : Authentication & Security (mots de passe, JWT, OAuth 2.0)
+En une phrase : séance de 2 h (25 min de diapositives + labo de 95 min, 1–2 élèves) où l'on sécurise le monolithe Book&Ride de l'Unit 03 : mots de passe hachés en Argon2id, register / login qui émet un JWT signé (PyJWT), routes protégées par rôle et par propriété de l'objet (401 / 403 / 404), attaques testées contre sa propre API, avec en toile de fond OAuth 2.0 / OpenID Connect et l'OWASP API Security Top 10 ; objectif : 29 tests verts.
+
+> Matériel : Word élève + Word « - sol » (corrigé enseignant : « Teacher notes », solutions, réponses modèles), présentation de 19 diapositives (avec notes pour l'enseignant, quiz vrai/faux), deux zip : « starter kit (bookandride-auth) » et « solution code (bookandride-auth) ». Prérequis : Units 01–04 et 06 (FastAPI, Pydantic, Docker Compose, codes de statut, JSON).
+
+Objectifs d'apprentissage
+Hacher et vérifier des mots de passe avec Argon2id et expliquer sel (salt) et lenteur.
+Émettre et vérifier des JWT avec PyJWT et lire leurs claims.
+Protéger des routes FastAPI avec des dépendances (get_current_user, require_admin) et renvoyer correctement 401, 403, 404.
+Attaquer sa propre API (jetons falsifiés, non signés, expirés) et prouver par des tests qu'elle résiste.
+Notions clés
+Constat de départ : en Unit 03 les routes de location font confiance à l'en-tête X-User-Id écrit par le client, et n'importe qui peut créer/supprimer des livres (2 « bloquants » de la revue de sécurité). Unit 04 : la clé d'API identifie une application, pas une personne.
+Authentification (qui es-tu ?) puis autorisation (que peux-tu faire ?), dans cet ordre : échec d'authentification = 401 (+ WWW-Authenticate: Bearer) ; échec d'autorisation = 403 ; 404 quand l'objet appartient à un autre (on ne révèle pas son existence). « 401 Unauthorized » signifie en réalité « non authentifié ». Modèles : RBAC (rôle), propriété de l'objet, scopes (OAuth).
+Stockage des mots de passe : on ne stocke ni le mot de passe, ni une version chiffrée, mais un hash. Base64 = encodage (aucune sécurité) ; AES = réversible avec la clé ; MD5/SHA-256 = trop rapides (milliards d'essais/s) ; hash lent et salé (Argon2id, bcrypt, scrypt) = oui. Le sel est aléatoire et stocké dans le hash (deux mêmes mots de passe → deux hashes ; tables arc-en-ciel inutiles). Chaîne Argon2id = algorithme + version + paramètres + sel + hash (m=65536,t=3,p=4 : 64 MiB, 3 itérations, 4 threads). Règles NIST SP 800-63B : longueur > complexité (≥ 8, le labo exige 10), pas de changement périodique, bloquer les mots de passe fuités, MFA.
+Méthodes d'authentification d'API : HTTP Basic, clé d'API, cookie de session, jeton Bearer (JWT) (choisi pour le labo), OAuth 2.0/OIDC, mTLS. HTTP est sans état : le login échange le mot de passe une fois contre un jeton à durée courte.
+JWT (RFC 7519) : header.payload.signature en base64url ; signé ≠ chiffré (payload lisible par tous : rien de secret dedans). Claims : sub (chaîne = id utilisateur), exp (login + 30 min, vérifié par PyJWT), iat, iss/aud, jti, claims personnalisés (role). HS256 (un secret partagé signe et vérifie : une seule API émet et vérifie, labo) vs RS256/ES256 (clé privée signe, publique vérifie, JWKS : Google, Entra ID, Keycloak).
+Durée de vie / révocation / stockage : JWT sans état → jetons d'accès courts (5–30 min) + refresh token révocable ; « déconnexion partout » = liste de refus de jti ou token_version. Navigateur : localStorage (risque XSS) vs cookie HttpOnly; Secure; SameSite (penser CSRF) ; mobile : keychain.
+Erreurs classiques JWT : faire confiance à alg (none) → algorithms=["HS256"] ; secret faible ou commité → ≥ 32 octets aléatoires dans .env ; pas de exp ; secrets dans le payload ; jeton dans l'URL.
+OAuth 2.0 (RFC 6749) = cadre d'autorisation déléguée (pas un protocole d'authentification) ; OpenID Connect ajoute l'authentification (id_token, toujours un JWT ; « Sign in with Google » = OIDC). 4 rôles : resource owner, client, authorization server (authentifie, demande le consentement, émet les jetons), resource server (vérifie jeton et scopes). Flux : Authorization Code + PKCE (recommandé), Client Credentials (machine à machine, recommandé), Device Code, Refresh Token ; Implicit et Resource Owner Password dépréciés (OAuth 2.1). PKCE : hash d'un secret aléatoire à l'étape 1, secret lui-même à l'étape 4. Le jeton d'accès peut être un JWT ou une chaîne opaque (introspection). OAuth = protocole ; JWT = format de jeton (pas une alternative).
+Login propre vs fournisseur d'identité : login propre = on contrôle tout mais on est responsable des mots de passe, resets, MFA, fuites ; déléguer (Google, Entra ID, Keycloak) retire les mots de passe de la base.
+OWASP API Security Top 10 (2023) : API1 BOLA, API2 Broken Authentication, API3 Broken Object Property Level Authz, API4 Unrestricted Resource Consumption, API5 Broken Function Level Authz, API6 flux métier sensibles, API7 SSRF, API8 Misconfiguration, API9 Improper Inventory Management, API10 Unsafe Consumption of APIs. Le labo traite API1, API2, API3, API5.
+Checklist : HTTPS partout, secrets en .env/vault (jamais dans Git ; .env.example = fausses valeurs), rate limiting sur /auth/login, même erreur pour e-mail inconnu et mauvais mot de passe (pas d'énumération), moindre privilège / refus par défaut, valider l'entrée et filtrer la sortie (response_model), journaliser sans mots de passe ni jetons.
+Politique du labo : POST /auth/register, POST /auth/login, GET /books… publics ; GET /auth/me et /rentals/* : connecté (401) ; POST/PUT/DELETE /books : rôle admin (401 sans jeton, 403 si pas admin) ; /rentals/stop et GET /rentals : ses propres locations (admin : toutes) — 404 pour l'objet d'autrui. Le rôle admin est donné à l'inscription aux e-mails de ADMIN_EMAILS (.env) ; role n'est pas dans RegisterIn (mass assignment) ; UserOut ne renvoie jamais password_hash.
+Outils et commandes
+cp .env.example .env (PowerShell : copy), docker compose up -d --build, docker compose exec api pytest -q (un fichier de test par checkpoint : pytest -q tests/test_cp1_passwords.py, etc.), docker compose logs -f api, docker compose down -v (reset de la base).
+Secret : docker compose exec api python -c "import secrets; print(secrets.token_urlsafe(32))" à coller dans JWT_SECRET= du .env, puis docker compose up -d.
+Démos : docker compose exec api python demo/hash_demo.py (SHA-256 vs Argon2id mesurés), python demo/jwt_inspect.py <access_token> (lit en-tête, payload, dates iat/exp).
+curl (ou Swagger http://localhost:8080/docs → bouton Authorize : coller uniquement l'access_token, sans Bearer) ; annexe PowerShell avec Invoke-RestMethod et lecture du code de statut via $_.Exception.Response.StatusCode.value__.
+Bibliothèques : PyJWT, pwdlib[argon2], pydantic[email], FastAPI HTTPBearer.
+Variables .env : JWT_SECRET (valeur d'exemple factice dans .env.example), JWT_EXPIRE_MIN=30, ADMIN_EMAILS=admin@bookandride.lu, DB_PASSWORD=dev123 (clé de démo).
+Structure de l'unité
+Cours (≈ 25 min, diapos) : où on en est (Unit 03 « I am user 2 »), authN vs authZ, mots de passe + démo hash, méthodes d'auth, anatomie JWT, claims/algorithmes, durée de vie et erreurs, OAuth 2.0, flux Authorization Code + PKCE, grants et OAuth vs JWT, OWASP Top 10, checklist, quiz de 3 min (6 vrai/faux : 401 ≠ « connecté mais interdit », SHA-256 non, payload lisible par tous, rôle non modifiable, OAuth non authentification, BOLA = API1).
+Labo (95 min) : Setup 10′ (conteneurs, démo du spoof X-User-Id) · CP1 15′ Argon2id · CP2 20′ register/login/JWT · CP3 20′ protéger les routes 401/403/404 · CP4 15′ attaquer son API · CP5 15′ ses 3 tests + bilan.
+CP1 : écrire hash_password / verify_password (une ligne chacune) dans security.py ; 3 tests. Questions README : (a) combien de fois plus lent ? (b) pourquoi deux hashes différents et verify marche ? (c) sens de m=65536,t=3,p=4 ?
+CP2 : lire User, schémas et /auth/register ; écrire create_access_token (claims sub, role, iat, exp) et login (même message 401 « Invalid e-mail or password ») ; 6 tests. Questions README : (a) payload lisible sans secret → quoi y mettre ? (b) même message pour e-mail inconnu / mauvais mot de passe ? (c) rôle de admin@bookandride.lu ?
+CP3 : get_current_user (401 si pas de jeton, jeton invalide/expiré, utilisateur disparu) et require_admin (403) ; _admin=Depends(require_admin) sur create/update/delete de books.py ; rentals.py : remplacer X-User-Id par Depends(get_current_user), stop renvoie 404 pour la location d'autrui sauf admin, GET /rentals filtre sur l'utilisateur ; tests test_cp3_protect.py + test_books_rentals.py (6 + 2).
+CP4 : 5 attaques, prédire code HTTP et ligne de code qui bloque ; toutes donnent 401 : (1) rôle modifié, signature gardée → InvalidSignatureError ; (2) alg: none → algorithms=["HS256"] ; (3) signé avec un secret deviné → signature ≠ ; (4) exp dépassé → ExpiredSignatureError ; (5) signature valide mais utilisateur 42 inexistant → db.get(...) est None. Questions README : (a) quelle attaque passerait sans algorithms= ? (b) quand l'attaque 5 arrive-t-elle en vrai ? (c) jeton volé : combien de temps, comment raccourcir ?
+CP5 : compléter 3 tests ignorés de test_cp5_mine.py (utilisateur ne peut pas modifier/supprimer un livre ; admin voit toutes les locations ; e-mail de login insensible à la casse) ; pytest -q → 29 passed.
+Exercices
+Évaluation sur 20 : CP1 3 · CP2 4 · CP3 5 · CP4 3 · CP5 3 · bilan + hygiène (aucun secret commité) 2.
+Rendu : dossier bookandride/ en zip (sans .env), README.md avec réponses CP1, CP2, CP4 et questions de bilan, capture de pytest -q (29 passed).
+Check your understanding (fin de cours) : 6 questions (codes sans jeton / avec jeton d'Alice ; pourquoi pas SHA-256 ; Alice peut-elle passer role à admin ; 4 rôles OAuth dans « Book&Ride ajoute vos locations à Google Calendar » ; apport d'OIDC ; Bob appelle /rentals/stop avec l'id d'Alice).
+Questions de bilan : différence 401/403 avec un exemple Book&Ride chacun ; pourquoi password_hash et Argon2id ; contenu/lecteurs/créateurs du JWT ; pourquoi 404 et non 403 pour Bob ; « Sign in with Google » : quel flux et que garder en base.
+Réponses modèles (fichier « - sol ») : (CP1a) ≈ 300 000 × plus lent (2,2 M/s vs 7/s, dépend du portable) ; sel aléatoire stocké dans le hash ; Argon2id « memory-hard » (GPU peu avantagés) ; login : message unique pour éviter l'énumération ; (CP4c) valable jusqu'à exp (30 min), raccourcir par jetons plus courts + refresh ou deny-list / token_version ; (bilan) 401 : POST /books sans jeton, 403 : Alice appelle POST /books ; JWT = sub, role, iat, exp, lisible par tous, créable seulement avec JWT_SECRET ; BOLA → 404 ; Google : Authorization Code + PKCE avec OIDC, une ligne users liée au sub de Google (et rôles), sans mot de passe.
+Pour aller plus loin : refresh token (/auth/refresh, table refresh_tokens, access token 5 min) ; rate limit de /auth/login dans la passerelle NGINX de l'Unit 04 (limit_req_zone … zone=login:10m rate=5r/m, 10 curl rapides → 503 ou 429) ; scopes (books:write) ; RS256 + /.well-known/jwks.json ; « Sign in with Google » (Authlib, Authorization Code + PKCE).
+Projet de départ / code
+starter kit : bookandride/ = monolithe Unit 03 + docker-compose.yml (db PostgreSQL 16 + api, code monté, uvicorn --reload, port 8080), .env.example, README.md, api/ avec requirements.txt (+ pyjwt, pwdlib[argon2], pydantic[email]), app/models.py (+ User : email, password_hash, role), app/schemas.py (+ RegisterIn mot de passe 10–128 caractères, LoginIn, TokenOut, UserOut), app/security.py (nouveau, TODO CP1-CP3), routers/auth.py (register et me fournis, login en TODO qui renvoie 501), routers/books.py et routers/rentals.py (TODO CP3), demo/hash_demo.py, demo/jwt_inspect.py, tests/ (un fichier par checkpoint). Résultat attendu au départ : 10 failed, 6 passed, 3 skipped, 10 errors (normal).
+solution code : mêmes fichiers complétés (seuls security.py, auth.py, books.py, rentals.py et test_cp5_mine.py diffèrent du starter) ; pytest -q → 29 passed (3+6+6+5+3 + 2 + 4 tests : cp1, cp2, cp3, cp4, cp5, books_rentals, pricing). Les tests utilisent SQLite et une base neuve à chaque test (drop_all), avec des variables d'environnement de test ; fixtures client, alice, bob, admin.
+Choix de code : PasswordHash.recommended() (Argon2id, sel inclus), JWT_ALGORITHM = "HS256", decode_access_token impose algorithms=[...], HTTPBearer(auto_error=False), UNAUTHORIZED avec WWW-Authenticate: Bearer.
+Pièges et points d'attention
+401 vs 403 vs 404 : 403 seulement quand on connaît l'appelant ; 404 pour l'objet d'autrui (BOLA).
+JWT_SECRET changé (ex. nouveau .env) → tous les jetons existants deviennent invalides (401), se reconnecter. Dans Swagger, coller eyJ… sans Bearer.
+Dépannage : ModuleNotFoundError: jwt / pwdlib → image construite avant les nouvelles dépendances (docker compose up -d --build) ; 422 sur register → mot de passe < 10 caractères ou e-mail invalide (lire detail[0].msg) ; 409 → e-mail déjà inscrit (docker compose down -v pour réinitialiser) ; modifications invisibles → fichier enregistré hors de api/app (docker compose logs -f api).
+Un secret faible (secret) se casse en quelques secondes (hashcat) → ≥ 32 octets aléatoires ; ne jamais rendre le .env dans le zip.
+Corrections par rapport à l'ancienne version du cours (notes enseignant) : OAuth 2.0 = autorisation (pas authentification) ; jeton d'accès possiblement opaque ; c'est le serveur d'autorisation (pas le resource server) qui reçoit la demande et stocke les données utilisateur ; jamais d'accès sans consentement ; JWT signé et non chiffré ; « OAuth vs JWT » compare un protocole et un format. Code : python-jose → PyJWT ; passlib → pwdlib + Argon2id ; EmailStr nécessite email-validator (pydantic[email]) ; import .database → .db ; tests sur base neuve (l'ancien test échouait en 409 au 2e lancement).
+Incohérences repérées (à vérifier par Micaël) :
+Dans le starter kit (security.py, TODO CP3) et dans le Word élève, l'indice est if user.role is not "admin" alors que le corrigé et le code solution utilisent user.role != "admin" ; is not compare l'identité et est à éviter sur des chaînes.
+Le tableau de politique (Word et diapo 16) range GET /rentals dans « refusé avec 404 », alors que le code solution ne renvoie pas 404 pour cette route : il filtre la liste sur l'utilisateur (404 seulement pour /rentals/stop).
+Fichiers de l'unité
+unit07 - Authentication & Security/Unit 07 - Authentication & Security.docx
+unit07 - Authentication & Security/Unit 07 - Authentication & Security - sol.docx
+unit07 - Authentication & Security/Unit 07 - Authentication & Security.pptx
+unit07 - Authentication & Security/Unit 07 - starter kit (bookandride-auth).zip
+unit07 - Authentication & Security/Unit 07 - solution code (bookandride-auth).zip
+Liens avec les autres unités
+Unit 01 : HTTP sans état → d'où le jeton après login.
+Unit 03 : monolithe Book&Ride et l'en-tête X-User-Id (aucune authentification) remplacés par le jeton ; pricing réutilisé.
+Unit 04 : clé d'API (application, pas personne), HTTPS/TLS (même idée clés publique/privée), rate limiting NGINX limit_req pour /auth/login (extension).
+Unit 06 : ne jamais faire confiance à l'entrée, validation stricte (API10).
+Unit 05 : codes 401/409/429 de la passerelle, clés de démo.

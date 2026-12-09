@@ -1,0 +1,9 @@
+# Sortie de: python demo/hash_demo.py  (exécuté le 2026-12-09 avec Python 3.10.12, hors Docker)
+sha256      : c81b5d45b859625d340017e46dd571a55eeb0e3e ...
+              1,046,031 guesses per second on this laptop
+              same password -> always the same hash (rainbow tables!)
+
+argon2id #1 : $argon2id$v=19$m=65536,t=3,p=4$BFx9owadWsfMX6m2iP2g6g$gMWJsR0oPwpRNlk0HdSm2+eXcIYjCs+TNWA0SbcJ2N0
+argon2id #2 : $argon2id$v=19$m=65536,t=3,p=4$rih9m4lXq+LELBk8ORDdnw$VOBwQpjOCOkmhL+j6/QWUo4ebT6gQcZSC6Pfw9G1pdE
+              10 guesses per second, and a different hash each time
+verify      : True / wrong password: False

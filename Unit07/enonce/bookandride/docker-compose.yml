@@ -1,0 +1,49 @@
+# Book&Ride - Unit 07 : API sécurisée (Argon2id + JWT) + PostgreSQL.
+# Toutes les valeurs variables viennent du fichier .env (voir .env.example).
+# Démarrage conseillé : bash scripts/start.sh   (contrôle .env + ports + healthchecks).
+name: bookandride-unit07            # évite le conflit avec les projets des Units 03 et 04
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME manquant dans .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    # Pas de "ports:" : la base n'est joignable que par l'API, via le nom de service "db".
+    healthcheck:                    # "healthy" = PostgreSQL accepte les connexions
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      APP_VERSION: ${APP_VERSION:-0.3.0}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      JWT_EXPIRE_MIN: ${JWT_EXPIRE_MIN:-30}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      WATCHFILES_FORCE_POLLING: "true"   # --reload fonctionne aussi avec les dossiers Windows
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+    volumes:                            # le code est monté : enregistrer = recharger
+      - ./api/app:/app/app
+      - ./api/tests:/app/tests
+      - ./api/demo:/app/demo
+    ports:
+      - "${API_PORT:?API_PORT manquant dans .env}:8080"   # port de l'hôte lu dans .env
+    healthcheck:                        # "healthy" = GET /health répond 200 (base comprise)
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  dbdata:

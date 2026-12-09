@@ -1,0 +1,7 @@
+# pytest -q  (exécuté le 2026-12-09, Python 3.10.12, base SQLite des tests, hors Docker)
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+.............................                                            [100%]
+=============================== warnings summary ===============================
+../../venv/lib/python3.10/site-packages/fastapi/telemetry/_api.py:10
+    from starlette.testclient import TestClient as TestClient  # noqa
+29 passed, 2 warnings in 10.26s

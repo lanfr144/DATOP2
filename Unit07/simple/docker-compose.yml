@@ -1,0 +1,18 @@
+# Unit 07 - version simple : un seul service. Les valeurs viennent de .env (voir .env.example).
+name: bookandride-unit07-simple
+
+services:
+  api:
+    build: .
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      JWT_EXPIRE_MIN: ${JWT_EXPIRE_MIN:-30}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+    ports:
+      - "${API_PORT:?API_PORT manquant dans .env}:8000"       # port de l'hôte lu dans .env
+    healthcheck:                                              # "healthy" = GET /health répond 200
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
