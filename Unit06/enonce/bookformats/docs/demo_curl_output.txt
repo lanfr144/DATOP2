@@ -1,0 +1,167 @@
+
+### CP2-1  JSON en entrée, JSON en sortie : c'est la création du livre n°1
+   prédiction : 201 Created, JSON, en-tête Location: /books/1
+   réponse    : 201  application/json
+   en-tête    : location: /books/1
+   corps       {"id": 1, "title": "Dune", "author": "Frank Herbert", "price": 12.5, "stock": 3}
+   -> conforme à la prédiction
+
+### CP2-2  XML en entrée, JSON demandé en sortie
+   prédiction : 201, JSON : le texte XML <price>9.9</price> est converti en nombre (validation « lax » pour XML)
+   réponse    : 201  application/json
+   en-tête    : location: /books/2
+   corps       {"id": 2, "title": "Neuromancer", "author": "William Gibson", "price": 9.9, "stock": 0}
+   -> conforme à la prédiction
+
+### CP2-3  lire le livre 1 en XML, puis YAML, puis sans Accept (curl envoie */*)
+   prédiction : 200, XML
+   réponse    : 200  application/xml
+   corps       <?xml version="1.0" encoding="utf-8"?>
+   corps       <book>
+   corps       	<id>1</id>
+   corps       	<title>Dune</title>
+   corps       	<author>Frank Herbert</author>
+   corps       	<price>12.5</price>
+   corps       	<stock>3</stock>
+   corps       </book>
+   -> conforme à la prédiction
+   prédiction : 200, YAML
+   réponse    : 200  application/yaml
+   corps       id: 1
+   corps       title: Dune
+   corps       author: Frank Herbert
+   corps       price: 12.5
+   corps       stock: 3
+
+   -> conforme à la prédiction
+   prédiction : 200, JSON (*/* -> format par défaut)
+   réponse    : 200  application/json
+   corps       {"id": 1, "title": "Dune", "author": "Frank Herbert", "price": 12.5, "stock": 3}
+   -> conforme à la prédiction
+
+### CP2-4  préférences : XML a q=1 (par défaut), JSON seulement q=0.5
+   prédiction : 200, XML (q=1 bat q=0.5)
+   réponse    : 200  application/xml
+   corps       <?xml version="1.0" encoding="utf-8"?>
+   corps       <book>
+   corps       	<id>1</id>
+   corps       	<title>Dune</title>
+   corps       	<author>Frank Herbert</author>
+   corps       	<price>12.5</price>
+   corps       	<stock>3</stock>
+   corps       </book>
+   -> conforme à la prédiction
+
+### CP2-5  un format qu'on ne sait pas PRODUIRE (Accept) puis un format qu'on ne sait pas LIRE (Content-Type)
+   prédiction : 406 Not Acceptable (négocié AVANT toute écriture)
+   réponse    : 406  application/json
+   corps       {"detail":"Not Acceptable. This API produces: application/json, application/xml, application/yaml"}
+   -> conforme à la prédiction
+   prédiction : 415 Unsupported Media Type
+   réponse    : 415  application/json
+   corps       {"detail":"Unsupported Content-Type 'text/csv'. Use one of: application/json, application/xml, application/yaml"}
+   -> conforme à la prédiction
+
+### CP2-6  JSON cassé
+   prédiction : 400 Bad Request (« Body is not valid application/json »)
+   réponse    : 400  application/json
+   corps       {"detail":"Body is not valid application/json: Expecting property name enclosed in double quotes: line 1 column 18 (char 17)"}
+   -> conforme à la prédiction
+
+### CP2-7  toute la collection en XML
+   prédiction : 200, <books><book>…</book><book>…</book></books>
+   réponse    : 200  application/xml
+   corps       <?xml version="1.0" encoding="utf-8"?>
+   corps       <books>
+   corps       	<book>
+   corps       		<id>1</id>
+   corps       		<title>Dune</title>
+   corps       		<author>Frank Herbert</author>
+   corps       		<price>12.5</price>
+   corps       		<stock>3</stock>
+   corps       	</book>
+   corps       	<book>
+   corps       		<id>2</id>
+   corps       		<title>Neuromancer</title>
+   corps       		<author>William Gibson</author>
+   corps       		<price>9.9</price>
+   corps       		<stock>0</stock>
+   corps       	</
+   -> conforme à la prédiction
+
+### CP3  quatre corps JSON invalides : on lit la LOCALISATION (loc) de chaque erreur
+   prédiction : 422, loc = [price] : '12.5' est une chaîne, pas un nombre (JSON = strict)
+   réponse    : 422  application/json
+   corps       {"detail":[{"type":"float_type","loc":["price"],"msg":"Input should be a valid number","input":"12.5"}]}
+   -> conforme à la prédiction
+   prédiction : 422, loc = [author] : trop court (min_length=1)
+   réponse    : 422  application/json
+   corps       {"detail":[{"type":"string_too_short","loc":["author"],"msg":"String should have at least 1 character","input":""}]}
+   -> conforme à la prédiction
+   prédiction : 422, loc = [genre] : champ interdit (extra=forbid)
+   réponse    : 422  application/json
+   corps       {"detail":[{"type":"extra_forbidden","loc":["genre"],"msg":"Extra inputs are not permitted","input":"SF"}]}
+   -> conforme à la prédiction
+   prédiction : 422, loc = [price] : null n'est pas un nombre
+   réponse    : 422  application/json
+   corps       {"detail":[{"type":"float_type","loc":["price"],"msg":"Input should be a valid number","input":null}]}
+   -> conforme à la prédiction
+
+   Le premier corps, mais en XML : <price>12.5</price> est du TEXTE, Pydantic le convertit (validation lax)
+   prédiction : 201 : accepté (XML n'a pas de types, donc validation « lax »)
+   réponse    : 201  application/json
+   en-tête    : location: /books/3
+   corps       {"id": 3, "title": "Dune", "author": "Frank Herbert", "price": 12.5, "stock": 0}
+   -> conforme à la prédiction
+
+### CP3  le champ isbn (978/979 + 10 chiffres)
+   prédiction : 201 : ISBN valide en JSON
+   réponse    : 201  application/json
+   en-tête    : location: /books/4
+   corps       {"id": 4, "title": "Dune", "author": "Frank Herbert", "price": 12.5, "stock": 0, "isbn": "9780441172719"}
+   -> conforme à la prédiction
+   prédiction : 201 : le même ISBN en XML
+   réponse    : 201  application/json
+   en-tête    : location: /books/5
+   corps       {"id": 5, "title": "Dune", "author": "Frank Herbert", "price": 12.5, "stock": 0, "isbn": "9780441172719"}
+   -> conforme à la prédiction
+   prédiction : 422, loc = [isbn]
+   réponse    : 422  application/json
+   corps       {"detail":[{"type":"string_pattern_mismatch","loc":["isbn"],"msg":"String should match pattern '^97[89][0-9]{10}$'","input":"12345"}]}
+   -> conforme à la prédiction
+   prédiction : 422 : en YAML un ISBN SANS guillemets est un ENTIER (piège : écrire isbn: "9780441172719")
+   réponse    : 422  application/json
+   corps       {"detail":[{"type":"string_type","loc":["isbn"],"msg":"Input should be a valid string","input":9780441172719}]}
+   -> conforme à la prédiction
+
+### CP4  /convert : n'importe quel format en entrée, n'importe lequel en sortie, SANS validation
+   prédiction : 200, XML : <book><title>Dune</title><price>12.5</price></book>
+   réponse    : 200  application/xml
+   corps       <?xml version="1.0" encoding="utf-8"?>
+   corps       <book>
+   corps       	<title>Dune</title>
+   corps       	<price>12.5</price>
+   corps       </book>
+   -> conforme à la prédiction
+   prédiction : 200, YAML : book: {title: Dune}
+   réponse    : 200  application/yaml
+   corps       book:
+   corps         title: Dune
+
+   -> conforme à la prédiction
+   prédiction : 200, JSON : {"title": "Dune", "price": 12.5}
+   réponse    : 200  application/json
+   corps       {"title": "Dune", "price": 12.5}
+   -> conforme à la prédiction
+   prédiction : 400 : cible inconnue (csv)
+   réponse    : 400  application/json
+   corps       {"detail":"Unknown target 'csv'. Use one of: json, xml, yaml"}
+   -> conforme à la prédiction
+
+### CP5  la « billion laughs » en petit : une entité qui en contient d'autres
+   prédiction : 400 « XML with DTD or entities is not allowed » : la garde forbid_dtd=True dans parse_body()
+   réponse    : 400  application/json
+   corps       {"detail":"XML with DTD or entities is not allowed"}
+   -> conforme à la prédiction
+
+Toutes les prédictions sont confirmées.

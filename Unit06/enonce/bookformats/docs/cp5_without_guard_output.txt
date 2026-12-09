@@ -1,0 +1,9 @@
+--- sans la garde :
+HTTP/1.1 400 Bad Request
+content-length: 69
+content-type: application/json
+
+{"detail":"Body is not valid application/xml: entities are disabled"}
+
+# Version de xmltodict utilisée :
+xmltodict                 1.0.6

@@ -1,0 +1,51 @@
+{
+  "additionalProperties": false,
+  "description": "What a client sends (no id: the server chooses it).",
+  "properties": {
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "author": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "Author",
+      "type": "string"
+    },
+    "price": {
+      "minimum": 0,
+      "title": "Price",
+      "type": "number"
+    },
+    "stock": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Stock",
+      "type": "integer"
+    },
+    "isbn": {
+      "anyOf": [
+        {
+          "pattern": "^97[89][0-9]{10}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Isbn"
+    }
+  },
+  "required": [
+    "title",
+    "author",
+    "price"
+  ],
+  "title": "BookIn",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bookandride.example/schemas/book.schema.json"
+}

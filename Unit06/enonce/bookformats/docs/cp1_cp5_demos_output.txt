@@ -1,0 +1,20 @@
+$ python demo/serialize_demo.py
+JSON compact    126 bytes  str
+JSON indent=2   154 bytes  str
+YAML             98 bytes  str
+XML             208 bytes  str
+pickle          129 bytes  bytes
+
+round trip JSON  : True
+round trip YAML  : True
+round trip pickle: True
+round trip XML   : False -> 12.5 str
+
+TypeError: Object of type datetime is not JSON serializable
+with default=str  : {"title": "Open day", "start": "2026-11-18 14:00:00+00:00"}
+ISO 8601 (better) : {"title": "Open day", "start": "2026-11-18T14:00:00+00:00"}
+
+$ python demo/pickle_danger.py
+payload: b'\x80\x04\x95c\x00\x00\x00\x00\x00\x00\x00\x8c\x08builtins\x94\x8c\x05print\x94\x93\x94\x8cF!!! Code executed during p' ...
+now calling pickle.loads(payload):
+!!! Code executed during pickle.loads() - could have been 'rm -rf' !!!

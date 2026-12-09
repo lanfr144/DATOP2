@@ -1,0 +1,6 @@
+# Kit de départ (avant les checkpoints), pytest -q :
+FAILED tests/test_formats.py::test_convert_json_to_xml_and_yaml - AssertionEr...
+1 failed, 15 passed, 2 warnings in 0.26s
+
+# Après les checkpoints 3, 4 et 6, pytest -q :
+20 passed, 2 warnings in 0.27s

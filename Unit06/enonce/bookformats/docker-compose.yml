@@ -1,0 +1,13 @@
+# Book&Ride - Unit 06 : formats (JSON / XML / YAML). Pas de base de données : le stockage est en mémoire.
+name: bookandride-unit06-formats
+services:
+  api:
+    build: .
+    ports:
+      - "${API_PORT:?API_PORT manquant dans .env}:8000"       # port de l'hôte lu dans .env
+    healthcheck:                                              # "healthy" = GET /health répond 200
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
