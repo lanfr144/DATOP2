@@ -1,0 +1,45 @@
+
+=== 1. Trois mots : module, paquet, distribution ===
+src/myproject/__init__.py
+src/myproject/core.py
+tests/test_core.py
+   -> module = un fichier .py (core.py) ; paquet = un dossier avec __init__.py (src/myproject/) ; distribution = l'archive qu'on installe (créée à l'étape 6)
+
+=== 2. Sans installation, le paquet est INTROUVABLE (c'est le but du dossier src/) ===
+ModuleNotFoundError: No module named 'myproject'
+   -> Python cherche d'abord dans le dossier courant : sans src/, l'import aurait 'marché' tout seul et caché un paquet cassé.
+
+=== 3. Environnement virtuel + installation en mode éditable (-e) ===
+   -> -e = lien vers src/ : on modifie le code, la modification est visible sans réinstaller.
+
+=== 4. Tests (attendu : 1 passed) ===
+.                                                                        [100%]
+1 passed in 0.02s
+
+=== 5. Preuve que le paquet est installé (on lance Python depuis un AUTRE dossier) ===
+Name: myproject
+Version: 0.1.0
+Summary: My sample Python package
+Home-page: 
+__file__ = /…/tmp/tmp.5lFV613cPi/myproject/src/myproject/__init__.py
+add_numbers(2, 3) = 5
+
+=== 6. Construire la distribution (wheel + sdist) ===
+* Building wheel...
+Successfully built myproject-0.1.0.tar.gz and myproject-0.1.0-py3-none-any.whl
+myproject-0.1.0-py3-none-any.whl
+myproject-0.1.0.tar.gz
+   -> Le .whl est un zip : voici son contenu (aucun test, aucun pyproject, seulement le paquet) :
+     myproject/__init__.py
+     myproject/core.py
+     myproject-0.1.0.dist-info/METADATA
+     myproject-0.1.0.dist-info/WHEEL
+     myproject-0.1.0.dist-info/top_level.txt
+     myproject-0.1.0.dist-info/RECORD
+
+=== 7. Installer UNIQUEMENT le wheel dans un environnement neuf ===
+__file__ = /…/tmp/tmp.5lFV613cPi/clean/lib/python3.10/site-packages/myproject/__init__.py
+   -> Le fichier est dans site-packages : plus besoin du dossier source ni de git sur la machine cible.
+   -> add_numbers(100, 20) = 120
+
+=== Fin : un nom + une version + un contenu défini = un artefact installable partout avec pip. ===
