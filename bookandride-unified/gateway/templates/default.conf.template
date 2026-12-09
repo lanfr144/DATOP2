@@ -1,0 +1,89 @@
+# =====================================================================
+# Book&Ride unifié - passerelle NGINX (Unit 04, adaptée à l'authentification JWT de l'Unit 07)
+#
+# C'est un MODÈLE : au démarrage, l'image officielle nginx remplace les ${VARIABLES} par les valeurs
+# du .env (envsubst) et écrit le résultat dans /etc/nginx/conf.d/default.conf. Seules les variables
+# définies dans l'environnement sont remplacées : les $variables propres à NGINX restent intactes.
+#
+# Ce que fait la passerelle : un seul point d'entrée, limite de débit (429), erreurs en JSON,
+# serveur de fichiers pour les photos, taille maximale des envois, routes inconnues refusées.
+# Ce qu'elle NE fait PLUS : vérifier l'identité. Les clés d'API de l'Unit 04 (et l'en-tête X-User-Id qu'elle
+# posait) sont remplacées par le jeton JWT signé, vérifié par l'API (ADR-004). L'en-tête Authorization
+# traverse donc la passerelle sans être modifié.
+# =====================================================================
+
+# ---------- limite de débit : ${RATE_LIMIT} par adresse IP cliente ----------
+limit_req_zone $binary_remote_addr zone=perip:10m rate=${RATE_LIMIT};
+
+# ---------- service derrière la passerelle (= nom du service Docker Compose + port INTERNE) ----------
+upstream api_service { server api:8080; }
+
+server {
+    listen ${GATEWAY_LISTEN_PORT};
+    default_type application/json;
+
+    # accepte de courtes rafales, puis répond 429 Too Many Requests
+    limit_req zone=perip burst=${RATE_BURST} nodelay;
+    limit_req_status 429;
+
+    # envois de photos et fichiers d'import : NGINX refuse par défaut les corps de plus de 1 Mo
+    client_max_body_size ${MAX_PHOTO_MB}m;
+
+    # erreurs produites par la passerelle elle-même : corps JSON au lieu de la page HTML de NGINX
+    error_page 429 = @too_many_requests;
+    error_page 502 = @bad_gateway;
+    error_page 504 = @gateway_timeout;
+    error_page 413 = @too_large;
+    location @too_many_requests {
+        add_header Retry-After 1 always;
+        return 429 '{"detail":"Too many requests, retry later"}';
+    }
+    location @bad_gateway {
+        return 502 '{"detail":"Upstream service unavailable"}';
+    }
+    location @gateway_timeout {
+        return 504 '{"detail":"Upstream service timeout"}';
+    }
+    location @too_large {
+        return 413 '{"detail":"File too large (max ${MAX_PHOTO_MB} MB)"}';
+    }
+
+    # la santé de la passerelle elle-même, puis celle de l'API (publiques : utiles à la supervision)
+    location = /health {
+        return 200 '{"status":"ok","component":"gateway"}';
+    }
+    location = /api/health {
+        proxy_pass http://api_service/health;
+    }
+
+    # ---------- serveur de fichiers pour les photos (ADR-003) ----------
+    # L'API écrit les fichiers dans le volume partagé "photos" ; la passerelle les sert directement
+    # (lecture seule, mis en cache par les navigateurs) : ni Python ni base de données pour lire une image.
+    location /photos/ {
+        alias /usr/share/nginx/photos/;
+        limit_except GET { deny all; }          # lecture seule (GET et HEAD)
+        expires 7d;                             # sûr : une nouvelle photo a toujours un nouveau nom de fichier
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    # ---------- routes de l'API : le jeton JWT est vérifié par l'API, pas ici ----------
+    # Un « location » qui pose un proxy_set_header n'hérite plus des autres : on répète donc les trois.
+    location ~ ^/(auth|books|rentals|admin)(/|$) {
+        proxy_pass http://api_service;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # documentation interactive (Swagger) : pratique en développement. En production on retirerait ces
+    # deux blocs (surface d'attaque plus petite) ; /metrics, lui, n'est JAMAIS routé.
+    location ~ ^/(docs|openapi\.json)$ {
+        proxy_pass http://api_service;
+        proxy_set_header Host $host;
+    }
+
+    # tout le reste est refusé à la passerelle (/metrics y compris)
+    location / {
+        return 404 '{"detail":"Unknown route"}';
+    }
+}

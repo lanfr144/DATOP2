@@ -1,0 +1,84 @@
+# Book&Ride unifié : passerelle NGINX + API (paquet Python installé) + PostgreSQL + volume de photos.
+# Toutes les valeurs variables viennent du fichier .env (modèle : .env.example).
+# Démarrage conseillé : bash scripts/start.sh   (contrôle Docker, .env, port libre, healthchecks).
+#
+#   client --:${GATEWAY_PORT}--> gateway (NGINX) --/auth /books /rentals /admin--> api --> db (PostgreSQL)
+#                                       |--/photos/-------------------------------> volume "photos" (lecture seule)
+name: bookandride-unified            # projet à part : ne partage ni volume ni réseau avec les Unit 03/04/07
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    environment:
+      # lues par l'image nginx pour remplir gateway/templates/default.conf.template
+      GATEWAY_LISTEN_PORT: ${GATEWAY_LISTEN_PORT:?GATEWAY_LISTEN_PORT manquant dans .env}
+      RATE_LIMIT: ${RATE_LIMIT:?RATE_LIMIT manquant dans .env}
+      RATE_BURST: ${RATE_BURST:?RATE_BURST manquant dans .env}
+      MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
+    volumes:
+      - ./gateway/templates:/etc/nginx/templates:ro
+      - photos:/usr/share/nginx/photos:ro        # serveur de fichiers des photos (ADR-003), lecture seule
+    ports:
+      - "${GATEWAY_PORT:?GATEWAY_PORT manquant dans .env}:${GATEWAY_LISTEN_PORT}"   # le SEUL port publié
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:                                  # le /health de la passerelle (wget de busybox est dans nginx:alpine)
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${GATEWAY_LISTEN_PORT}/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: ./api
+      target: app                                 # l'image de production : seulement le paquet installé
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      APP_VERSION: ${APP_VERSION:-0.2.0}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env (bash scripts/gen_env.sh)}
+      JWT_EXPIRE_MIN: ${JWT_EXPIRE_MIN:-30}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      PHOTOS_DIR: /data/photos                    # où l'API écrit les photos envoyées (ADR-003)
+      MAX_PHOTO_MB: ${MAX_PHOTO_MB:-5}
+    volumes:
+      - photos:/data/photos
+    # Pas de "ports:" : l'API n'est joignable que par la passerelle (qui limite le débit et sert les photos).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env (bash scripts/gen_env.sh)}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME manquant dans .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    # Pas de "ports:" : la base n'est joignable que par l'API, via le nom de service "db".
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  tests:                                          # à la demande : docker compose --profile test run --rm tests
+    profiles: ["test"]
+    build:
+      context: ./api
+      target: test
+    # Les tests utilisent SQLite et leurs propres variables (conftest.py) : aucun secret à fournir.
+
+# Volumes nommés : les données SURVIVENT à "docker compose down", aux redémarrages et aux rebuilds.
+# Elles ne disparaissent qu'avec "down -v", "docker volume rm/prune" ou une réinitialisation de Docker Desktop.
+# Sauvegardes : bash scripts/backup.sh / restore.sh
+volumes:
+  dbdata:
+  photos:                                         # photos des livres et des vélos (ADR-003)

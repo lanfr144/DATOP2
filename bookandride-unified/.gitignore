@@ -1,0 +1,18 @@
+# Secrets : jamais dans git
+.env
+.env.*
+!.env.example
+# Python / tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+venv/
+.venv/
+# Artefacts de packaging
+dist/
+build/
+*.egg-info/
+# Sauvegardes (contiennent les hashes des comptes) et photos locales
+backups/
+photos/

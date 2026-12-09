@@ -25,8 +25,16 @@ Réaliser les exercices UnitXX choisis (versions `simple` et `enonce`), sans com
 - Mots de passe : `PASSWORD_xxx` dans `.env.example`, `.env` généré par `scripts/gen_env.sh` (Unit05) ; ports lus dans `.env` + `check_ports.sh`.
 - À commiter (rien n'est commité) : Unit04/04bis, Unit05, Unit06, CLAUDE.md, NOTES.md, todo_unit0X.txt, .gitattributes, docx d'énoncés.
 
+## Décisions du 2026-12-09
+- Book&Ride UNIFIÉ : OUI -> `bookandride-unified/` (paquet Unit07 + prix par jour Unit03 + passerelle/photos/import-export/vue base/métriques Unit04 ;
+  identité par JWT, plus de clés d'API ; un seul service API + une base ; ADR-004). 41 tests ; démo curl testée avec passerelle émulée (pas de Docker/NGINX ici).
+- Base de l'Unit08 : le paquet (donc `bookandride-unified`) : OUI.  `unit07-package` fusionné dans `main` : OUI (fast-forward).
+- `.gitattributes`, `todo_unit0X.txt` ajoutés à git ; `Assessment_1/` et `docker_recuperation.docx` dans `.gitignore` (le docx est hors du dépôt, dans DATOP2/) ;
+  `Unit01.docx` et `fastapi-post.docx` supprimés de git.
+- Pas encore repris dans l'unifié : interface Streamlit (à porter vers JWT), conteneur Prometheus (Unit08).
+
 ## Reste à faire (ordre de priorité)
-1. Choisir l'unité suivante : 08 ; décider de l'unification Book&Ride (Unit03 + Unit07 + paquet).
+1. Unit08 sur `bookandride-unified` ; porter l'interface Streamlit ; lancer chez soi `bash bookandride-unified/scripts/start.sh` ; décider de l'unification Book&Ride (Unit03 + Unit07 + paquet).
 2. Lancer chez l'utilisateur (Docker) : `start.sh` du paquet, étape 8 de la partie B (Swagger sur 8080).
 3. Questions ouvertes : diapositives restées dans `COURS`, propositions de `lost+found.txt`, jeton Elasticsearch en clair
    dans `docker_recuperation.docx` (à révoquer).

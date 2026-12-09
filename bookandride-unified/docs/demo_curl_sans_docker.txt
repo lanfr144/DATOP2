@@ -1,0 +1,30 @@
+# Sortie de scripts/demo_curl.sh. ATTENTION : exécutée SANS Docker (API via uvicorn + SQLite) et la passerelle NGINX est ÉMULÉE en Python.
+# À refaire chez toi avec : bash scripts/start.sh && bash scripts/demo_curl.sh  (vrai NGINX, vrai PostgreSQL).
+
+### 1. La passerelle répond elle-même, puis relaie la santé de l'API
+{"status":"ok","component":"gateway"}
+{"status":"ok","version":"0.2.0"}
+
+### 2. Inscription puis login : un JWT signé (jamais le mot de passe ni son hash dans une réponse)
+{"id":1,"email":"demo24554@example.com","role":"user"}
+   jeton (début) : eyJhbGciOiJIUzI1NiIsInR5cCI6Ik...   (le jeton complet n'est pas affiché)
+
+### 3. Lecture publique, écriture réservée : 401 sans jeton, 403 pour un utilisateur normal
+   GET  /books                -> 200  (public)
+   POST /books sans jeton     -> 401  (401)
+   POST /books avec jeton     -> 403  (403 : il faut le rôle admin)
+
+### 4. Louer un vélo : l'identité vient du jeton, l'en-tête X-User-Id est ignoré (ancienne passerelle de l'Unit 04)
+{"rental_id":1,"bike_id":"BIKE-34","started_at":"2026-12-09T18:14:08.747688"}
+   Mes locations (user_id = mon id, pas 99) :
+[{"rental_id":1,"user_id":1,"bike_id":"BIKE-34","started_at":"2026-12-09T18:14:08.747688","stopped_at":null,"price_eur":null}]
+
+### 5. La passerelle ferme ce qui n'est pas public
+   GET /metrics               -> 404  (404 : interne, lu par Prometheus sur le réseau Docker)
+   GET /nimporte-quoi         -> 404  (404 JSON de la passerelle)
+   GET /admin/database        -> 401  (401 : rôle admin requis)
+
+### 6. Limite de débit : 60 requêtes d'affilée sur /health de l'API (RATE_LIMIT + RATE_BURST du .env)
+   résultat :      13 200      47 429   (429 = Too Many Requests)
+
+Fin de la démo. Pour le rôle admin (photos, import, vue de la base) : inscris-toi avec l'e-mail de ADMIN_EMAILS dans Swagger.
