@@ -1,0 +1,47 @@
+
+=== C1. python -m build : quels fichiers apparaissent dans dist/ ? ===
+* Building wheel...
+Successfully built bookandride_api-0.1.0.tar.gz and bookandride_api-0.1.0-py3-none-any.whl
+bookandride_api-0.1.0-py3-none-any.whl
+bookandride_api-0.1.0.tar.gz
+   -> Deux fichiers : le WHEEL (.whl, ce qu'on déploie) et la SDIST (.tar.gz, les sources).
+   -> Contenu du wheel (le paquet + ses métadonnées, sans tests ni Dockerfile) :
+     bookandride_api/__init__.py
+     bookandride_api/db.py
+     bookandride_api/main.py
+     bookandride_api/models.py
+     bookandride_api/pricing.py
+     bookandride_api/schemas.py
+     bookandride_api/security.py
+     bookandride_api/routers/__init__.py
+     bookandride_api/routers/auth.py
+     bookandride_api/routers/books.py
+     bookandride_api/routers/rentals.py
+     bookandride_api-0.1.0.dist-info/METADATA
+     bookandride_api-0.1.0.dist-info/WHEEL
+     bookandride_api-0.1.0.dist-info/top_level.txt
+     bookandride_api-0.1.0.dist-info/RECORD
+
+=== C2. Environnement NEUF, seulement le wheel (dépendances tirées de pyproject.toml) ===
+Name: bookandride-api
+Version: 0.1.0
+Summary: Book&Ride API (FastAPI, Argon2id, JWT) packaged as an installable distribution
+
+=== C3. calculate_price(100) depuis le wheel installé (attendu : 12.0) ===
+12.0
+__file__ = /…/tmp/tmp.XMjZX81gw4/clean/lib/python3.10/site-packages/bookandride_api/__init__.py
+version  = 0.1.0
+   -> Le code est dans site-packages : le serveur n'a besoin ni du dossier source ni de git.
+
+=== C3 bis. L'API démarre depuis le wheel seul (SQLite jetable, secret aléatoire jamais affiché) ===
+   GET /health -> {"status":"ok","version":"0.1.0"}
+
+=== C4. Version 0.2.0 : on change UNE ligne de pyproject.toml et on reconstruit ===
+Successfully built bookandride_api-0.2.0.tar.gz and bookandride_api-0.2.0-py3-none-any.whl
+bookandride_api-0.1.0-py3-none-any.whl
+bookandride_api-0.1.0.tar.gz
+bookandride_api-0.2.0-py3-none-any.whl
+bookandride_api-0.2.0.tar.gz
+   -> Une version = un artefact : 0.1.0 et 0.2.0 coexistent. Revenir en arrière (rollback) = réinstaller l'ancien wheel.
+
+=== Fin de la partie C. ===
