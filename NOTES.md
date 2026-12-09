@@ -10,9 +10,24 @@ Réaliser les exercices UnitXX choisis (versions `simple` et `enonce`), sans com
 - Unit07 « Python Package (v2) » : `Unit07/python-package/{simple,enonce}` (parties A-C, réponses `answers.md`, 29 tests) ; à commiter sur la branche `unit07-package`.
 - GitHub : `main` poussé (`6323a1d`) ; ancien historique distant gardé dans la branche `backup-remote-nov16`.
 
+## Audit du 2026-12-09 (tests relancés sur copies)
+- Faits et testés : Unit01 (4 tests), Unit02 (5 + 13 + 4), Unit03 (14), Unit04 (7 + 15), Unit07 auth (29 + 7), paquet (29 + 1).
+- Non fait : Unit08 (Prometheus/Grafana, pas de todo_unit08.txt).
+- Captures manquantes : Unit02 02b (pytest) et 02c (/hello/, POST 201, 400, DELETE 204, recherche) ; seule `screenshot_docs.png` existe.
+- Intégration Book&Ride : Unit07 (JWT) est bâti sur le monolithe du kit, pas sur la gateway/rentals-service de l'Unit04
+  (clé d'API) ; son pricing n'a pas le plafond par jour de l'Unit03 ni `/rentals/me` ; décision attendue : unifier ou non.
+
+## Mise à jour 2026-12-09 (après l'audit)
+- Unit04bis : `Unit04/04bis/{simple,enonce}` (11 tests simple ; réponses `answers.md`, scripts ex3, `status_lab` Docker, sorties dans `docs/`).
+- Unit05 LamEvents : `Unit05/simple` (13 tests) et `Unit05/enonce/lamevents` (CP0-CP5, events-api 9 tests, weather 4 tests,
+  check.py 40/40 **hors Docker, passerelle NGINX émulée en Python** : à confirmer avec `bash scripts/start.sh && bash scripts/check.sh`).
+- Unit06 bookformats : `Unit06/enonce/bookformats` (20 tests, démo 24/24 conformes, zip sans .env) et `Unit06/simple` (7 tests + explain.py).
+- Mots de passe : `PASSWORD_xxx` dans `.env.example`, `.env` généré par `scripts/gen_env.sh` (Unit05) ; ports lus dans `.env` + `check_ports.sh`.
+- À commiter (rien n'est commité) : Unit04/04bis, Unit05, Unit06, CLAUDE.md, NOTES.md, todo_unit0X.txt, .gitattributes, docx d'énoncés.
+
 ## Reste à faire (ordre de priorité)
-1. Lancer chez l'utilisateur (Docker) : `bookandride/scripts/start.sh` du paquet, étape 8 de la partie B (Swagger sur 8080).
-2. Unités non faites : 04bis, 05, 06, 08 (l'utilisateur dit laquelle faire).
+1. Choisir l'unité suivante : 08 ; décider de l'unification Book&Ride (Unit03 + Unit07 + paquet).
+2. Lancer chez l'utilisateur (Docker) : `start.sh` du paquet, étape 8 de la partie B (Swagger sur 8080).
 3. Questions ouvertes : diapositives restées dans `COURS`, propositions de `lost+found.txt`, jeton Elasticsearch en clair
    dans `docker_recuperation.docx` (à révoquer).
 
