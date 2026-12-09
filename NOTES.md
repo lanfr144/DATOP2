@@ -6,14 +6,13 @@ Réaliser les exercices UnitXX choisis (versions `simple` et `enonce`), sans com
 ## Fait
 - Rangement COURS/EXERCISES, doublons vers `_to_delete`, `lost+found.txt`, `.gitattributes` (LF).
 - Unit01-04 : réalisées et testées par l'utilisateur.
-- Unit07 (Authentification et sécurité) : `enonce` (29 tests) et `simple` (7 tests) ; commit local `529f7ae`.
+- Unit07 (Authentification et sécurité) : `enonce` (29 tests) et `simple` (7 tests) ; commit `529f7ae`.
+- GitHub : `main` poussé (`6323a1d`) ; ancien historique distant gardé dans la branche `backup-remote-nov16`.
 
 ## Reste à faire (ordre de priorité)
-1. **Push bloqué** : `origin/main` (`933c1c9`) et la branche locale ont deux historiques sans ancêtre commun
-   (même message « DATOP2 exercises: Units 01-04 »). Choisir : fusion `--allow-unrelated-histories` ou push forcé.
-2. Unit07 « Python Package (v2) » : théorie Q1-6, parties A à C, branche `unit07-package`.
-3. Unités non faites : 04bis, 05, 06, 08 (l'utilisateur dit laquelle faire).
-4. Questions ouvertes : diapositives restées dans `COURS`, propositions de `lost+found.txt`, jeton Elasticsearch en clair
+1. Unit07 « Python Package (v2) » : théorie Q1-6, parties A à C, branche `unit07-package`.
+2. Unités non faites : 04bis, 05, 06, 08 (l'utilisateur dit laquelle faire).
+3. Questions ouvertes : diapositives restées dans `COURS`, propositions de `lost+found.txt`, jeton Elasticsearch en clair
    dans `docker_recuperation.docx` (à révoquer).
 
 ## Pièges connus
