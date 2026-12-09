@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bookandride-api"
+version = "0.1.0"
+description = "Book&Ride API (FastAPI, Argon2id, JWT) packaged as an installable distribution"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "lanfr144" }]
+# Dépendances d'EXÉCUTION : tout ce que l'ancien requirements.txt contenait, sauf les outils de test (voir [dev]).
+dependencies = [
+    "fastapi>=0.112",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "pydantic[email]>=2.7",
+    "pyjwt>=2.8",
+    "pwdlib[argon2]>=0.2",
+]
+
+[project.optional-dependencies]
+# Outils de DÉVELOPPEMENT : pytest et httpx (client des tests FastAPI) ne servent pas à faire tourner l'API.
+dev = ["pytest>=8", "httpx>=0.27", "build"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

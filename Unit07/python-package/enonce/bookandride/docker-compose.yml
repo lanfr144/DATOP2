@@ -1,0 +1,53 @@
+# Book&Ride - Unit 07 (paquet Python) : API installée comme paquet + PostgreSQL.
+# Toutes les valeurs variables viennent du fichier .env (voir .env.example).
+# Démarrage conseillé : bash scripts/start.sh   (contrôle .env + port + healthchecks).
+name: bookandride-unit07-package     # évite le conflit avec les autres projets
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME manquant dans .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    # Pas de "ports:" : la base n'est joignable que par l'API, via le nom de service "db".
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./api
+      target: app                    # l'image de production : seulement le paquet installé
+    environment:
+      DATABASE_URL: postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      JWT_EXPIRE_MIN: ${JWT_EXPIRE_MIN:-30}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+    # Pas de volume de code : après une modification il faut reconstruire (docker compose up --build).
+    ports:
+      - "${API_PORT:?API_PORT manquant dans .env}:8080"     # port de l'hôte lu dans .env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+
+  tests:                              # lancé seulement à la demande : docker compose --profile test run --rm tests
+    profiles: ["test"]
+    build:
+      context: ./api
+      target: test
+    # Les tests utilisent SQLite et leurs propres variables (conftest.py) : aucun secret à fournir.
+
+volumes:
+  dbdata:

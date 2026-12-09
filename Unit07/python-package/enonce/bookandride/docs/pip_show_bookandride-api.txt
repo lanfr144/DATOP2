@@ -1,0 +1,15 @@
+$ pip show bookandride-api
+Name: bookandride-api
+Version: 0.1.0
+Summary: Book&Ride API (FastAPI, Argon2id, JWT) packaged as an installable distribution
+Home-page: 
+Author: lanfr144
+Author-email: 
+License: 
+Location: /…/scratch/pb/bookandride/api/.venv/lib/python3.10/site-packages
+Editable project location: /…/scratch/pb/bookandride/api
+Requires: fastapi, psycopg, pwdlib, pydantic, pyjwt, sqlalchemy, uvicorn
+Required-by: 
+
+$ (cd / && python -c "import bookandride_api as b; print(b.__file__, b.__version__)")
+/…/scratch/pb/bookandride/api/src/bookandride_api/__init__.py 0.1.0
