@@ -1,0 +1,59 @@
+# check.py 0-5 : 40/40. ATTENTION : exécuté SANS Docker (events-api + weather via uvicorn/SQLite) et la passerelle NGINX est ÉMULÉE en Python.
+# À refaire chez toi : bash scripts/start.sh puis bash scripts/check.sh  (vraie base PostgreSQL + vrai NGINX).
+# (Dans cette émulation le compteur 429 est approximatif ; seul le vrai NGINX fait foi pour le CP5.)
+
+LAM Events - project checker
+
+Checkpoint 0 - the containers run
+   PASS  events-api health  [GET localhost:8080/health -> 200]
+   PASS  events-api is connected to PostgreSQL
+   PASS  weather health  [GET localhost:8081/weather/health -> 200]
+
+Checkpoint 1 - weather service (Units 01 + 02)
+   PASS  forecast in 2 days  [GET localhost:8081/weather/forecast?date=2026-12-11 -> 200]
+   PASS  answer has date, temp_max_c, rain_mm, outdoor_ok
+   PASS  date too far away  [GET localhost:8081/weather/forecast?date=2099-01-01 -> 404]
+   PASS  invalid date  [GET localhost:8081/weather/forecast?date=next-friday -> 422]
+
+Checkpoint 2 - events CRUD (Units 02 + 03)
+   PASS  create an event  [POST localhost:8080/events -> 201]
+   PASS  the new event has an id
+   PASS  capacity 0 is refused  [POST localhost:8080/events -> 422]
+   PASS  title of 2 characters is refused  [POST localhost:8080/events -> 422]
+   PASS  list upcoming events  [GET localhost:8080/events?upcoming=true -> 200]
+   PASS  read the event  [GET localhost:8080/events/1 -> 200]
+   PASS  update the capacity  [PUT localhost:8080/events/1 -> 200]
+   PASS  capacity is now 50
+   PASS  delete the event  [DELETE localhost:8080/events/1 -> 204]
+   PASS  deleted event is gone  [GET localhost:8080/events/1 -> 404]
+   PASS  update an unknown event  [PUT localhost:8080/events/999999 -> 404]
+   PASS  delete an unknown event  [DELETE localhost:8080/events/999999 -> 404]
+
+Checkpoint 3 - registrations + business rules (Unit 03)
+   PASS  register Ana  [POST localhost:8080/events/1/registrations -> 201]
+   PASS  register Ana twice  [POST localhost:8080/events/1/registrations -> 409]
+   PASS  register Ben  [POST localhost:8080/events/1/registrations -> 201]
+   PASS  event full (capacity 2)  [POST localhost:8080/events/1/registrations -> 409]
+   PASS  message says the event is full
+   PASS  list the registrations  [GET localhost:8080/events/1/registrations -> 200]
+   PASS  exactly 2 registrations
+   PASS  unknown event  [POST localhost:8080/events/999999/registrations -> 404]
+   PASS  class_name missing  [POST localhost:8080/events/1/registrations -> 422]
+
+Checkpoint 4 - events-api calls the weather service (Units 03 + 04)
+   PASS  read an outdoor event  [GET localhost:8080/events/2 -> 200]
+   PASS  outdoor event has a weather forecast
+   PASS  read an indoor event  [GET localhost:8080/events/3 -> 200]
+   PASS  indoor event has weather = null
+
+Checkpoint 5 - API gateway (Unit 04)
+   PASS  gateway health  [GET localhost:8000/health -> 200]
+   PASS  read events through the gateway (public)  [GET localhost:8000/events -> 200]
+   PASS  create without API key  [POST localhost:8000/events -> 401]
+   PASS  create with a wrong API key  [POST localhost:8000/events -> 401]
+   PASS  create with the API key  [POST localhost:8000/events -> 201]
+   PASS  weather through the gateway  [GET localhost:8000/weather/forecast?date=2026-12-11 -> 200]
+   PASS  unknown route  [GET localhost:8000/admin -> 404]
+   PASS  rate limit: 30 fast requests -> some 429  (4 x 200, 26 x 429)
+
+Result: 40/40 checks passed

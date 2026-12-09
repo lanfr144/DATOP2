@@ -1,0 +1,15 @@
+$ docker compose exec events-api pytest -q   (équivalent exécuté hors Docker : cd events-api && python -m pytest -q)
+9 passed, 2 warnings in 0.64s
+
+$ docker compose exec weather pytest -q
+4 passed, 2 warnings in 0.20s
+
+tests/test_api.py::test_events_crud PASSED                               [ 11%]
+tests/test_api.py::test_validation PASSED                                [ 22%]
+tests/test_api.py::test_registrations PASSED                             [ 33%]
+tests/test_api.py::test_weather_down_still_returns_event PASSED          [ 44%]
+tests/test_rules.py::test_accepted PASSED                                [ 55%]
+tests/test_rules.py::test_full PASSED                                    [ 66%]
+tests/test_rules.py::test_already_registered PASSED                      [ 77%]
+tests/test_rules.py::test_event_over PASSED                              [ 88%]
+tests/test_rules.py::test_last_place_is_accepted PASSED                  [100%]

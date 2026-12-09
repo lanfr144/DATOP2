@@ -1,0 +1,7 @@
+# CP4 avec le service météo ARRÊTÉ (rien n'écoute sur le port météo) - exécuté hors Docker.
+# Le FAIL est attendu : check.py veut une prévision. Mais l'événement extérieur répond bien 200 (pas 500) avec "weather": null.
+Checkpoint 4 - events-api calls the weather service (Units 03 + 04)
+   PASS  read an outdoor event  [GET localhost:8080/events/1 -> 200]
+   FAIL  outdoor event has a weather forecast   (got weather = None)  <- dégradation gracieuse
+   PASS  read an indoor event  [GET localhost:8080/events/2 -> 200]
+   PASS  indoor event has weather = null

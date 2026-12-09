@@ -1,0 +1,80 @@
+# LAM Events - Unit 05 : 4 conteneurs (db, events-api, weather, gateway)
+# Démarrage conseillé : bash scripts/start.sh   (génère .env, contrôle les ports, attend les healthchecks)
+# Logs d'un service  : docker compose logs -f events-api
+name: lamevents                         # projet à part : ne partage pas de volume avec bookandride (Unit03/04)
+
+services:
+  db:                                   # Unit 03 : PostgreSQL dans un conteneur (pas de port publié)
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER manque dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manque dans .env (bash scripts/gen_env.sh)}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME manque dans .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  events-api:                           # Units 02 + 03 : FastAPI + SQLAlchemy
+    build: ./events-api
+    environment:                        # seulement ce dont ce service a besoin (pas de env_file complet)
+      # l'URL est construite ici à partir de .env : le mot de passe n'est écrit nulle part dans le code
+      DATABASE_URL: postgresql+psycopg://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      WEATHER_URL: ${WEATHER_URL:-http://weather:8080}   # entre conteneurs : nom du service + port INTERNE
+      WATCHFILES_FORCE_POLLING: "true"  # fait marcher --reload avec les dossiers Windows
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+    volumes:                            # le code est monté : sauvegarde = rechargement, pas de rebuild
+      - ./events-api/app:/app/app
+      - ./events-api/tests:/app/tests
+    ports:
+      - "${EVENTS_PORT:-8080}:8080"     # accès direct pendant le développement
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    depends_on:
+      db:
+        condition: service_healthy
+
+  weather:                              # Units 01 + 04 : un petit microservice
+    build: ./weather-service
+    environment:                        # le service météo ne connaît PAS le mot de passe de la base
+      WEATHER_OFFLINE: ${WEATHER_OFFLINE:-0}
+      WATCHFILES_FORCE_POLLING: "true"
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
+    volumes:
+      - ./weather-service/app:/app/app
+      - ./weather-service/tests:/app/tests
+    ports:
+      - "${WEATHER_PORT:-8081}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/weather/health', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  gateway:                              # Unit 04 : passerelle NGINX (CP5 : les 9 lignes décommentées)
+    image: nginx:alpine
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${GATEWAY_PORT:-8000}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      events-api:
+        condition: service_healthy
+      weather:
+        condition: service_healthy
+
+volumes:
+  dbdata:

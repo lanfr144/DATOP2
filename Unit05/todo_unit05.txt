@@ -1,0 +1,59 @@
+DATOP2 · Unit 5 — Projet d'intégration « LAM Events » (Units 01–04 dans une seule application)
+Fermer ✕
+DATOP2 — Unit 05 : Projet d'intégration « LAM Events »
+En une phrase : séance de consolidation de 2 h (2 élèves par équipe, aucune théorie nouvelle) : les élèves assemblent en un seul système de 4 conteneurs tout ce qui a été vu aux Units 01 à 04 — API d'événements du lycée (FastAPI + SQLAlchemy + PostgreSQL), inscriptions avec règle métier, microservice météo qui appelle Open-Meteo, et passerelle NGINX (clé d'API, rate limiting) — en complétant des TODO dans un kit de départ, avec check.py qui valide chaque checkpoint (objectif : 40/40).
+
+> Matériel : Word élève + Word « - sol » (corrigé enseignant, avec « Teacher notes », solutions, réponses modèles du README et fichiers de secours), présentation de 16 diapositives (avec notes pour l'enseignant), deux zip : « starter kit (lamevents) » et « solution code (lamevents) ». Les PDF des deux Word sont ceux exportés par Micaël.
+
+Objectifs d'apprentissage
+Lancer une application multi-conteneurs avec Docker Compose et trouver les erreurs dans les logs.
+Appeler une API externe depuis Python et traduire ses erreurs en bons codes HTTP.
+Écrire une API CRUD avec FastAPI, Pydantic et SQLAlchemy, et protéger une règle métier par des tests unitaires.
+Faire appeler un service par un autre de façon sûre (timeout, repli) et placer une passerelle devant les deux.
+Notions clés
+Scénario : le Lycée des Arts et Métiers veut une API pour ses événements (journée sportive, portes ouvertes, ateliers). Événements (titre, date, lieu, extérieur oui/non, capacité) ; inscriptions (nom + classe) ; météo pour les événements en extérieur ; passerelle = entrée unique, lecture publique, écriture avec clé d'API.
+Règle métier en fonction pure (rules.py, comme le pricing de Book&Ride) : registration_problem() teste dans cet ordre « Event is over » (date passée), « Student already registered » (casse ignorée), « Event is full » (inscrits ≥ capacité) ; sinon None. Tout problème = 409 Conflict (la requête est valide, c'est l'état des données qui bloque).
+Dégradation gracieuse : get_forecast() attrape httpx.HTTPError et renvoie None (timeout 2 s) ; GET /events/{id} répond quand même 200 avec "weather": null.
+503 vs 500 pour la météo : le service marche, c'est le fournisseur qui est en panne. 422 pour une date invalide est géré automatiquement par FastAPI (date: dt.date).
+Passerelle : la clé est vérifiée une fois, à l'entrée ; les services derrière ne voient pas les requêtes refusées.
+Monolithe modulaire vs microservice (question du README) : weather est un microservice (conteneur, tâche et déploiement propres, pas de base partagée) ; events-api est un monolithe modulaire (deux routeurs, un processus, une base).
+Outils et commandes
+docker compose up -d --build, docker compose ps, docker compose logs -f events-api, docker compose restart gateway, docker compose stop weather / start weather, docker compose exec events-api pytest -q.
+python check.py (ou python check.py N ; py check.py sous Windows si python ouvre le Microsoft Store). Les FAIL donnent un indice ; un 501 « TODO » signifie que la ligne raise HTTPException(501, …) du kit est encore là.
+Boucle de travail : lire le TODO → écrire (Uvicorn --reload, dossiers montés, WATCHFILES_FORCE_POLLING, pas de rebuild) → tester dans Swagger /docs ou curl → check.py.
+.env copié de .env.example ; mode hors-ligne WEATHER_OFFLINE=1 (données inventées de fake.py, même structure JSON) si Open-Meteo est bloqué. Ne pas rendre le .env dans le zip.
+Ports : gateway 8000, events-api 8080, weather 8081 (interne 8080), PostgreSQL non exposé. Entre conteneurs : http://weather:8080 (nom du service + port interne), pas localhost:8081.
+Structure de l'unité (6 checkpoints, 2 h)
+Kick-off (10 min, diapos) puis CP0 · Démarrage (10 min) : conteneurs up, check.py 0 = 3 PASS (health events-api, connexion PostgreSQL, health weather). Revoir Unit 03 · CP2.
+CP1 · Service météo (20 min) : weather-service/app/main.py, GET /weather/forecast?date=YYYY-MM-DD ; TODO 1 requests.get(..., timeout=3) + raise_for_status() ; TODO 2-4 : 503 si Open-Meteo échoue, 404 si la date n'est pas dans daily["time"], sinon 4 clés date, temp_max_c, rain_mm, outdoor_ok (vrai si max ≥ 5 °C et pluie < 2 mm). check.py 1 = 4 PASS.
+CP2 · CRUD événements (25 min) : schemas.py (title 3-100, capacity 1-500 via Field) et routers/events.py (POST 201, PUT 404 + model_dump(exclude_unset=True), DELETE 204). check.py 2 = 12 PASS.
+CP3 · Inscriptions (20 min) : rules.py, 3 tests à compléter dans tests/test_rules.py (cas limite : 29/30 inscrits accepté), POST de registrations.py (409 ou 201). check.py 3 = 9 PASS ; pytest : 5 tests de règles.
+CP4 · Service à service (15 min) : weather_client.py (httpx, timeout 2 s, None en cas d'erreur) et 2 lignes dans get_event (événement extérieur → detail.weather). check.py 4 = 4 PASS, y compris avec weather arrêté.
+CP5 · Passerelle (15 min) : décommenter les 9 lignes du service gateway dans docker-compose.yml, compléter nginx.conf (TODO A limit_req_zone … rate=5r/s ; B upstream weather_service ; C limit_req … burst=10 nodelay + limit_req_status 429 ; D if ($reject) → 401 dans /events ; E location /weather). Les map $api_user et $reject sont fournis. check.py 5 = 8 PASS ; total 40/40.
+Bilan (5 min) : 5 questions du README.md + dernière ligne de check.py.
+Codes de statut produits
+200 (events-api, weather) · 201 création · 204 suppression · 401 passerelle (écriture sans clé) · 404 (events-api, weather ou passerelle : route inconnue) · 409 (événement complet / déjà inscrit / terminé) · 422 (corps ou date invalides) · 429 passerelle (> 5 req/s + burst 10) · 502 passerelle (service arrêté) · 503 weather (Open-Meteo injoignable).
+
+Exercices
+Évaluation sur 20 : CP0 2 · CP1 4 · CP2 4 · CP3 4 · CP4 2 · CP5 3 · réponses README 1. Réussite = checkpoints 0 à 3 (12/20) ; CP4 et CP5 pour les points complets. Équipes de 2 : l'un tape, l'autre lit les consignes et les indices ; on échange à chaque checkpoint.
+Rendu : dossier lamevents/ en zip (sans .env), README.md avec les 5 réponses + ligne de résultat de check.py, capture de docker compose exec events-api pytest -q.
+Questions du README : microservice ou monolithe ? 4 codes, qui les renvoie ? météo arrêtée : que se passe-t-il, pourquoi mieux qu'un 500 ? pourquoi la clé dans la passerelle ? quelle unité antérieure a le plus servi ?
+Pour aller plus loin : GET /events?search=, DELETE /events/{id}/registrations/{rid} (204/404), mode « production » (retirer les ports: de events-api et weather : seul le 8000 reste ouvert, check.py 5 passe-t-il encore ?), champ places_left.
+Côté enseignant (fichier « - sol ») : règle de secours — une équipe bloquée > 10 min reçoit le fichier solution du checkpoint ; WEATHER_OFFLINE=1 pour toute la classe si Open-Meteo est bloqué ; demander de lire l'indice de check.py avant d'appeler l'enseignant.
+Projet de départ / code
+starter kit : lamevents/ avec docker-compose.yml (4 services dont gateway commentée), .env.example, check.py, README.md, events-api/ (main/db/models fournis ; schemas.py, rules.py, weather_client.py, routers/events.py, routers/registrations.py à compléter ; tests/test_rules.py, tests/test_api.py), weather-service/ (main.py à compléter ; fake.py fourni), gateway/nginx.conf à compléter.
+solution code : mêmes fichiers complétés (README avec réponses modèles). Gateway : rate=5r/s, burst=10 nodelay, clés teacher-key-2026 / student-key-2026 (clés de démo), X-User réécrit par la passerelle, /health répondu par NGINX lui-même (donc non soumis au rate limit : check.py teste la limite sur /weather/health), toute autre route → 404.
+Pièges et points d'attention
+Chaque ligne NGINX finit par ; et chaque bloc par } : un oubli = la passerelle ne démarre pas (voir docker compose logs gateway). 502 = mauvais nom/port d'upstream (weather:8080, port interne) ou service arrêté.
+Dans Docker, WEATHER_URL=http://weather:8080 ; si weather reste toujours null, c'est l'URL.
+CP1 toujours 404 : comparer une date à des chaînes → utiliser date.isoformat(). CP1 toujours 503 : Open-Meteo bloqué → WEATHER_OFFLINE=1. CP2 sans id : oubli de db.refresh(event).
+port is already allocated : un ancien projet (ex. bookandride) tourne encore → docker compose down dans l'ancien dossier.
+PowerShell : curl est un alias aux guillemets différents → utiliser Swagger ou check.py.
+Incohérences repérées (à vérifier par Micaël) : (1) la passerelle de l'Unit 05 réécrit l'en-tête X-User alors que l'Unit 04 (et ses diapos) parlent de X-User-Id ; (2) les limites changent d'une unité à l'autre (Unit 04 : 10 req/s, burst 20 ; Unit 05 : 5 req/s, burst 10) — voulu et annoncé dans le tableau des codes, à signaler aux élèves ; (3) le kit .env.example contient des identifiants de démo (events123), acceptables pour un TP.
+Fichiers de l'unité
+unit05 -/Unit 05 - Integration Project.docx (+ .pdf) : énoncé élève, 6 checkpoints.
+unit05 -/Unit 05 - Integration Project - sol.docx (+ .pdf) : corrigé enseignant (notes, solutions, réponses modèles, fichiers de secours).
+unit05 -/Unit 05 - Integration Project.pptx : 16 diapositives avec notes (kick-off, checkpoints, aide, évaluation, points à retenir).
+unit05 -/Unit 05 - starter kit (lamevents).zip : kit de départ ; Unit 05 - solution code (lamevents).zip : solution complète.
+Liens avec les autres unités
+Reprend Unit 01 (requests, JSON, codes de statut), Unit 02 (FastAPI, Pydantic, 201/404/422), Unit 03 (Compose, PostgreSQL, règle métier + tests, 409, « même appel, deux architectures »), Unit 04 (NGINX, clés d'API, limit_req, 401/429/502) et la fiche des codes HTTP (Unit 04bis). Prépare les unités suivantes (sérialisation, authentification, monitoring, tests).
