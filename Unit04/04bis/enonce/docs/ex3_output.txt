@@ -1,0 +1,73 @@
+# Sortie réelle des scripts de l'exercice 3 contre le serveur local status_lab (port 18090 pendant ce test).
+# httpbin.org et jsonplaceholder.typicode.com ne sont pas joignables depuis l'environnement de Claude.
+
+########## ex3_curl.sh (A)
+
+### 1. GET /status/418  -> prévision : 418 (« I'm a teapot ») : code 4xx = c'est la requête qui est « fausse »
+$ curl -i http://localhost:18090/status/418
+HTTP/1.1 418 I'm a Teapot
+content-length: 37
+content-type: text/plain; charset=utf-8
+
+
+    -=[ teapot ]=-
+    I'm a teapot
+
+### 2. DELETE /get  -> prévision : 405 Method Not Allowed ; l'en-tête Allow dit quelles méthodes la route accepte
+$ curl -i -X DELETE http://localhost:18090/get
+HTTP/1.1 405 Method Not Allowed
+allow: GET
+content-length: 31
+content-type: application/json
+
+{"detail":"Method Not Allowed"}
+### 3. GET /posts/999999  -> prévision : 404 ; corps {} (JSONPlaceholder renvoie un objet vide)
+$ curl -i http://localhost:18090/posts/999999
+HTTP/1.1 404 Not Found
+content-length: 2
+content-type: application/json
+
+{}
+### Réponse à « quelle réponse a un en-tête Allow ? » : celle du 405 (commande 2).
+
+########## ex3_requests.py (B)
+== B. boucle sur /status/<code> (http://localhost:18090) ==
+200 -> 200 OK ok
+201 -> 201 Created ok
+204 -> 204 No Content ok
+301 -> 200 OK ok
+404 -> 404 Not Found ERROR
+418 -> 418 I'm a Teapot ERROR
+429 -> 429 Too Many Requests ERROR
+500 -> 500 Internal Server Error ERROR
+503 -> 503 Service Unavailable ERROR
+
+== Pourquoi la boucle affiche 200 pour 301 ? ==
+r.status_code        : 200 (le code de la DERNIÈRE réponse)
+r.history            : [<Response [301]>] (les réponses intermédiaires : la 301 y est)
+r.history[0].headers['Location'] : /get
+-> requests suit les redirections tout seul : il est allé sur Location et a reçu 200.
+
+== Avec allow_redirects=False ==
+r.status_code        : 301 | Location = /get | history = []
+-> on voit enfin la 301 elle-même ; indispensable pour DÉBOGUER une redirection.
+
+== Bonnes habitudes ==
+r.ok = False | tester le code AVANT r.json() : un corps d'erreur n'a pas la forme des données attendues
+raise_for_status() lève : HTTPError - 404 Client Error: Not Found for url: http://localhost:18090/status/404
+
+########## codes supplémentaires (curl -w)
+GET /status/200 -> 200 Location=
+GET /status/201 -> 201 Location=
+GET /status/204 -> 204 Location=
+GET /status/301 -> 301 Location=http://localhost:18090/get
+GET /status/302 -> 302 Location=http://localhost:18090/get
+GET /status/304 -> 304 Location=
+GET /status/307 -> 307 Location=http://localhost:18090/get
+GET /status/308 -> 308 Location=http://localhost:18090/get
+GET /status/429 -> 429 Location=
+GET /status/502 -> 502 Location=
+GET /status/504 -> 504 Location=
+
+########## requête vers un serveur arrêté (pas de code de statut)
+Le serveur http://localhost:18999 ne répond pas (ConnectionError). Lance : bash status_lab/scripts/start.sh
