@@ -33,11 +33,19 @@ Lance toujours les tests avant de déclarer un exercice terminé, et dis ce qui 
 - Modifications minimales : ne touche qu'aux fichiers nécessaires à la tâche.
 
 ## Règles critiques (ne jamais enfreindre)
-- **Ne fais ni commit ni push.** Donne les commandes git dans l'ordre, lancées depuis `EXERCISES` (pas de `cd`),
-  protégées par une garde de dossier et au format :
-  `pwd | grep -q "DATOP2/EXERCISES" && { echo 'cmd' && cmd && echo 'cmd2' && cmd2 && echo "ok" || echo "erreur ret=$?"; } || echo "pas dans DATOP2/EXERCISES"`
-  Avant chaque bloc de commandes, **dis où se placer** : dossier `EXERCISES`
-  (WSL : `cd "/mnt/c/Users/lanfr144/OneDrive - 365education/Documents/semestre_3/DATOP2/EXERCISES"` ; la garde accepte aussi un sous-dossier).
+- **Commit/push seulement si l'utilisateur le demande explicitement** ; sinon donne les commandes git dans l'ordre.
+  Toute série de commandes que tu donnes doit **d'abord se déplacer dans le bon répertoire** (`cd` vers `EXERCISES`, ou vers le
+  sous-dossier du projet concerné), puis **vérifier malgré tout qu'on est dans le bon projet** avant d'exécuter quoi que ce soit.
+  Format obligatoire (une commande par ligne, chacune annoncée par un `echo`) :
+  ```
+  cd "/mnt/c/Users/lanfr144/OneDrive - 365education/Documents/semestre_3/DATOP2/EXERCISES" && pwd | grep -q "DATOP2/EXERCISES" && {
+  echo 'commande 1' && commande 1 &&
+  echo 'commande 2' && commande 2 &&
+  echo "ok" || echo "erreur ret=$?"
+  } || echo "pas dans DATOP2/EXERCISES"
+  ```
+  Pour un projet précis, remplace le `cd` par `.../EXERCISES/UnitXX/...` (la garde `DATOP2/EXERCISES` reste valable). Dis aussi, en une phrase,
+  où l'on se trouve après la commande.
 - Jamais de mot de passe, jeton ou clé en clair (code, README, logs, zip, image Docker) ; signale-les sans les afficher.
 - Fichiers : déplacements uniquement, **jamais renommer ni écraser**. Ne supprime rien : déplace vers `EXERCISES\_to_delete`
   (même arborescence) sauf demande explicite de l'utilisateur.
