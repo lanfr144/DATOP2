@@ -36,6 +36,8 @@ Lance toujours les tests avant de déclarer un exercice terminé, et dis ce qui 
 - **Ne fais ni commit ni push.** Donne les commandes git dans l'ordre, lancées depuis `EXERCISES` (pas de `cd`),
   protégées par une garde de dossier et au format :
   `pwd | grep -q "DATOP2/EXERCISES" && { echo 'cmd' && cmd && echo 'cmd2' && cmd2 && echo "ok" || echo "erreur ret=$?"; } || echo "pas dans DATOP2/EXERCISES"`
+  Avant chaque bloc de commandes, **dis où se placer** : dossier `EXERCISES`
+  (WSL : `cd "/mnt/c/Users/lanfr144/OneDrive - 365education/Documents/semestre_3/DATOP2/EXERCISES"` ; la garde accepte aussi un sous-dossier).
 - Jamais de mot de passe, jeton ou clé en clair (code, README, logs, zip, image Docker) ; signale-les sans les afficher.
 - Fichiers : déplacements uniquement, **jamais renommer ni écraser**. Ne supprime rien : déplace vers `EXERCISES\_to_delete`
   (même arborescence) sauf demande explicite de l'utilisateur.
